@@ -3,155 +3,103 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#163b39">
-  <title>Order Desk | Nuvolab</title>
+  <meta name="theme-color" content="#f4f6fa">
+  <title>Nuvolabz | Operation Performance Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <a class="brand" href="#" aria-label="Nuvolab Order Desk home">
-      <span class="brand-mark" aria-hidden="true">N</span>
-      <span class="brand-name">NUVOLAB <span>ORDER DESK</span></span>
-    </a>
-    <div class="topbar-actions">
-      <span class="local-badge"><span class="local-dot"></span> LOCAL FILES ONLY</span>
-      <button class="button button-light" id="import-button" type="button">Import workbooks</button>
-      <input id="file-input" type="file" accept=".xlsx,.xls" multiple hidden>
-    </div>
-  </header>
-
-  <main class="page-shell">
-    <section class="page-heading" aria-labelledby="page-title">
-      <div>
-        <p class="eyebrow">OPERATIONS / 2026</p>
-        <h1 id="page-title">Order desk<span class="heading-period">.</span></h1>
-        <p class="page-description">A clear view of requests, delivery progress, and due-date risk.</p>
+  <main class="dashboard-shell">
+    <header class="dashboard-header">
+      <div class="brand-block">
+        <h1>NUVOLABZ</h1>
+        <p>OPERATION PERFORMANCE DASHBOARD</p>
       </div>
-      <div class="source-summary" id="source-summary">No workbooks loaded</div>
-    </section>
+      <label class="month-control">
+        <span class="visually-hidden">Dashboard month</span>
+        <select id="month-filter" aria-label="Select dashboard month"></select>
+      </label>
+    </header>
 
     <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
 
-    <section class="empty-state" id="empty-state" aria-label="Import monthly workbooks">
-      <div class="empty-mark" aria-hidden="true">+</div>
-      <h2>Bring your monthly files into view</h2>
-      <p>Choose the order-status workbooks to build a combined, filterable dashboard.</p>
-      <button class="button button-primary" id="empty-import-button" type="button">Choose Excel files</button>
-      <span class="privacy-note">Files are read in this browser tab. Their contents are not uploaded or saved.</span>
+    <section class="loading-state" id="loading-state" aria-live="polite">
+      <span class="loading-spinner" aria-hidden="true"></span>
+      <p id="loading-message">Loading dashboard data...</p>
     </section>
 
-    <div class="dashboard" id="dashboard" hidden>
-      <section class="filter-bar" aria-label="Dashboard filters">
-        <label class="filter-control">
-          <span>WORKBOOK MONTH</span>
-          <select id="month-filter" aria-label="Filter by workbook month">
-            <option value="all">All months</option>
-          </select>
-        </label>
-        <label class="filter-control">
-          <span>STATUS</span>
-          <select id="status-filter" aria-label="Filter by status">
-            <option value="all">All statuses</option>
-          </select>
-        </label>
-        <label class="search-control">
-          <span>FIND AN ORDER</span>
-          <input id="search-filter" type="search" placeholder="Product, batch, PIC..." autocomplete="off">
-        </label>
-        <label class="check-control">
-          <input id="overdue-filter" type="checkbox">
-          <span class="checkmark" aria-hidden="true"></span>
-          <span>Past due only</span>
-        </label>
-        <button class="button button-quiet" id="export-button" type="button" disabled>Export CSV</button>
-      </section>
-
-      <div class="row-context">
-        <p id="row-context">Counts represent workbook rows; carried-forward orders may appear in more than one month.</p>
-        <button class="text-button" id="clear-filters" type="button">Clear filters</button>
-      </div>
-
-      <section class="metric-grid" aria-label="Order summary">
-        <article class="metric metric-total">
-          <div class="metric-top"><span>WORKBOOK ROWS</span><span class="metric-icon" aria-hidden="true">01</span></div>
+    <div class="dashboard-content" id="dashboard" hidden>
+      <section class="metric-grid" aria-label="Monthly order metrics">
+        <article class="metric-card">
+          <p class="metric-label">TOTAL ORDERS</p>
           <strong id="metric-total">0</strong>
-          <p>Records in this view</p>
+          <p class="metric-note">Monthly order items</p>
         </article>
-        <article class="metric metric-open">
-          <div class="metric-top"><span>OPEN</span><span class="metric-icon" aria-hidden="true">02</span></div>
-          <strong id="metric-open">0</strong>
-          <p>Anything not marked completed</p>
+        <article class="metric-card">
+          <p class="metric-label">COMPLETED</p>
+          <strong class="value-completed" id="metric-completed">0</strong>
+          <p class="metric-note"><span id="completion-rate">0%</span> completion</p>
         </article>
-        <article class="metric metric-complete">
-          <div class="metric-top"><span>COMPLETED</span><span class="metric-icon" aria-hidden="true">03</span></div>
-          <strong id="metric-completed">0</strong>
-          <p><span id="completion-rate">0%</span> of visible rows</p>
+        <article class="metric-card">
+          <p class="metric-label">IN PROGRESS</p>
+          <strong class="value-progress" id="metric-progress">0</strong>
+          <p class="metric-note">Need monitoring</p>
         </article>
-        <article class="metric metric-late">
-          <div class="metric-top"><span>PAST DUE</span><span class="metric-icon" aria-hidden="true">04</span></div>
-          <strong id="metric-overdue">0</strong>
-          <p>Open rows with a past due date</p>
-        </article>
-      </section>
-
-      <section class="analysis-grid" aria-label="Order analysis">
-        <article class="panel trend-panel">
-          <div class="panel-heading">
-            <div><p class="eyebrow">VOLUME</p><h2>Rows by workbook month</h2></div>
-            <span class="panel-unit">ROWS</span>
-          </div>
-          <div class="month-chart" id="month-chart" aria-label="Workbook row counts by month"></div>
-        </article>
-        <article class="panel status-panel">
-          <div class="panel-heading">
-            <div><p class="eyebrow">WORK IN MOTION</p><h2>Status mix</h2></div>
-            <span class="panel-unit" id="status-total">0 ROWS</span>
-          </div>
-          <div class="status-chart" id="status-chart"></div>
+        <article class="metric-card">
+          <p class="metric-label">OVERDUE</p>
+          <strong class="value-overdue" id="metric-overdue">0</strong>
+          <p class="metric-note">Immediate attention</p>
         </article>
       </section>
 
-      <section class="orders-section" aria-labelledby="orders-title">
-        <div class="orders-heading">
-          <div><p class="eyebrow">ORDER REGISTER</p><h2 id="orders-title">Requests</h2></div>
-          <span class="result-count" id="result-count">0 rows</span>
+      <section class="content-panel status-panel" aria-labelledby="status-title">
+        <h2 id="status-title">Order Status Overview</h2>
+        <div class="status-list">
+          <div class="status-item">
+            <div class="status-copy"><span>Completed</span><strong id="completed-count">0</strong></div>
+            <div class="progress-track"><span class="progress-fill fill-completed" id="completed-bar"></span></div>
+          </div>
+          <div class="status-item">
+            <div class="status-copy"><span>In Progress</span><strong id="progress-count">0</strong></div>
+            <div class="progress-track"><span class="progress-fill fill-progress" id="progress-bar"></span></div>
+          </div>
+          <div class="status-item">
+            <div class="status-copy"><span>Overdue</span><strong id="overdue-count">0</strong></div>
+            <div class="progress-track"><span class="progress-fill fill-overdue" id="overdue-bar"></span></div>
+          </div>
         </div>
-        <div class="table-wrap">
+      </section>
+
+      <section class="content-panel outstanding-panel" aria-labelledby="outstanding-title">
+        <div class="panel-heading">
+          <h2 id="outstanding-title">Outstanding Orders</h2>
+          <span id="outstanding-total">0 orders</span>
+        </div>
+        <div class="table-scroll">
           <table>
             <thead>
-              <tr>
-                <th scope="col">TASK / PRODUCT</th>
-                <th scope="col">MONTH</th>
-                <th scope="col">STATUS</th>
-                <th scope="col">ORDER DATE</th>
-                <th scope="col">DUE DATE</th>
-                <th scope="col">QTY · REQUESTED / FINISHED</th>
-                <th scope="col">CONTROLLER</th>
-                <th scope="col">PIC</th>
-              </tr>
+              <tr><th scope="col">Product</th><th scope="col">PIC</th><th scope="col">Status</th></tr>
             </thead>
             <tbody id="orders-body"></tbody>
           </table>
-          <div class="table-empty" id="table-empty" hidden>No rows match these filters.</div>
+          <p class="table-empty" id="table-empty" hidden>No outstanding orders this month.</p>
         </div>
-        <div class="pagination">
-          <span id="page-summary">Showing 0 rows</span>
-          <div class="page-buttons">
-            <button class="page-button" id="previous-page" type="button" aria-label="Previous page" disabled>&larr;</button>
+        <div class="pagination" id="pagination" hidden>
+          <span id="page-summary"></span>
+          <div class="page-controls">
+            <button id="previous-page" type="button" aria-label="Previous page" disabled>&larr;</button>
             <span id="page-number">1 / 1</span>
-            <button class="page-button" id="next-page" type="button" aria-label="Next page" disabled>&rarr;</button>
+            <button id="next-page" type="button" aria-label="Next page" disabled>&rarr;</button>
           </div>
         </div>
       </section>
 
       <footer class="dashboard-footer">
-        <span>Data stays in this tab and clears when the page is refreshed.</span>
-        <span>Dates that could not be read are shown as an em dash.</span>
+        <span id="data-updated">Data updates automatically when published.</span>
+        <span id="source-summary"></span>
       </footer>
     </div>
   </main>
