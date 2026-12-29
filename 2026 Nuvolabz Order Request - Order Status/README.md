@@ -1,25 +1,37 @@
 # Nuvolab Order Desk
 
-A static, GitHub Pages-ready dashboard for the monthly Nuvolab order-status workbooks.
+A static, GitHub Pages-ready dashboard for monthly Nuvolab order-status data.
 
 ## Use
 
-Open the published GitHub Pages site. It loads the dashboard data automatically from `data/orders.json` and defaults to the latest workbook month. No file selection is needed.
+Open the published GitHub Pages site. It loads the dashboard data automatically from `data/orders.json` and defaults to the latest month. No file selection is needed.
 
 The public JSON contains only the product/task, PIC, status, due date, and month fields used by this dashboard. It does not include full workbook contents, shipment notes, or batch numbers. Anyone who can access the public site can read these included fields.
 
 ## Reading the numbers
 
-- Counts are workbook rows, not unique orders. An order carried forward between months can appear more than once.
+- Counts are source rows, not unique orders. An order carried forward between months can appear more than once.
 - `Overdue` means a non-completed order has a due date before the visitor's local date. Rows with an unreadable or missing due date remain in `In progress`.
-- The workbook month is read from the leading `MM.2026` in each filename.
+- Historical workbook months are read from the leading `MM.2026` in each filename. December 2026 is read from the `Request Dec.2026` Google Sheets tab.
 
-## Refresh the data
+## Automatic December refresh
 
-Replace or add the source `.xlsx` files in this folder, then run `scripts/build-dashboard-data.ps1` in PowerShell. Review `data/orders.json`, commit the updated JSON, and push it to GitHub. The dashboard will use the new data after GitHub Pages deploys the commit. The source workbooks remain excluded from Git.
+The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the December sheet once a day at 07:00 UTC+8 and deploys the dashboard. It reads only the `Task`, `Status`, `PIC Control`, and `Due date` columns from the `Request Dec.2026` tab. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
+
+Set up the private source connection:
+
+1. In Google Cloud, enable the Google Sheets API and create a service account with a JSON key.
+2. Share the spreadsheet with the service account's `client_email` as **Viewer**. Set the spreadsheet's general access to **Restricted**; the service account's direct permission is sufficient.
+3. In the GitHub repository, open **Settings > Secrets and variables > Actions** and add secrets named `GOOGLE_SERVICE_ACCOUNT_JSON` (the complete service-account JSON key) and `GOOGLE_SHEET_ID` (the spreadsheet ID).
+4. In **Settings > Pages**, set the build and deployment source to **GitHub Actions**.
+5. Run **Actions > Refresh Nuvolab Order Dashboard > Run workflow** once to verify the connection. Later runs happen daily; pushes to the dashboard files also refresh and deploy it.
+
+The workflow keeps the service-account key in GitHub Actions secrets and requests read-only Sheets access. Never put the key in the repository or chat. The dashboard is public, so the four selected fields are public when deployed. Do not include information that should remain confidential.
+
+For a local workbook-only rebuild, the legacy `scripts/build-dashboard-data.ps1` script can still regenerate `data/orders.json` from the `.xlsx` files. It does not connect to Google Sheets.
 
 ## Publish with GitHub Pages
 
-Create a GitHub repository for this folder, commit the dashboard files, and push the default branch. In the repository, open **Settings > Pages**, choose **Deploy from a branch**, select the default branch and `/ (root)`, and save. GitHub Pages will publish `index.html`.
+The automated workflow publishes the root `index.html` and dashboard assets through GitHub Pages.
 
-The `.gitignore` excludes Excel workbooks. Review changes to `data/orders.json` before pushing because that file is public with the Pages site.
+The `.gitignore` excludes Excel workbooks. The dashboard JSON and rendered dashboard are public; only include fields approved for public viewing.

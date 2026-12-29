@@ -1,0 +1,69 @@
+name: Refresh Nuvolab Order Dashboard
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 23 * * *"
+  push:
+    branches:
+      - main
+    paths:
+      - "2026 Nuvolabz Order Request - Order Status/**"
+      - ".github/workflows/refresh-dashboard.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  refresh-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out dashboard
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Test the sheet mapper
+        working-directory: 2026 Nuvolabz Order Request - Order Status
+        run: node --test scripts/sync-google-sheet.test.mjs
+
+      - name: Refresh December data from Google Sheets
+        working-directory: 2026 Nuvolabz Order Request - Order Status
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID }}
+        run: node scripts/sync-google-sheet.mjs
+
+      - name: Prepare GitHub Pages files
+        shell: bash
+        run: |
+          site="_site"
+          dashboard="2026 Nuvolabz Order Request - Order Status"
+          mkdir -p "$site/$dashboard/data"
+          cp index.html "$site/"
+          cp "$dashboard/index.html" "$dashboard/app-a5c350f.js" "$dashboard/styles-a5c350f.css" "$site/$dashboard/"
+          cp "$dashboard/data/orders.json" "$site/$dashboard/data/"
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload dashboard
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Deploy dashboard
+        id: deployment
+        uses: actions/deploy-pages@v4

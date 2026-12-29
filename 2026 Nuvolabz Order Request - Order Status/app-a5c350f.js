@@ -13,11 +13,18 @@ const pagination = document.querySelector("#pagination");
 let outstandingOrders = [];
 let currentPage = 0;
 
-function parseDate(value) {
+function parseDate(value, monthKey) {
   if (!value) return null;
   const text = String(value).trim();
   let match = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (match) return makeDate(Number(match[1]), Number(match[2]), Number(match[3]));
+
+  match = text.match(/^(\d{1,2})[/\.\-](\d{1,2})$/);
+  if (match) {
+    const year = Number(String(monthKey).slice(0, 4));
+    if (!Number.isInteger(year)) return null;
+    return makeDate(year, Number(match[2]), Number(match[1]));
+  }
 
   match = text.match(/^(\d{1,2})[/\.\-](\d{1,2})[/\.\-](\d{2,4})$/);
   if (!match) return null;
@@ -143,12 +150,12 @@ async function loadDashboardData() {
         order: Number(item.monthOrder),
         records: []
       };
-      month.records.push({ ...item, dueDate: parseDate(item.dueDate) });
+      month.records.push({ ...item, dueDate: parseDate(item.dueDate, item.monthKey) });
       recordsPerMonth.set(item.monthKey, month);
     }
 
     monthOptions();
-    document.querySelector("#source-summary").textContent = `${payload.sourceFiles} monthly workbooks · ${payload.records.length.toLocaleString()} orders`;
+    document.querySelector("#source-summary").textContent = `${payload.sourceFiles} monthly data sources · ${payload.records.length.toLocaleString()} orders`;
     if (payload.generatedAt) {
       const updated = new Date(payload.generatedAt);
       if (!Number.isNaN(updated.getTime())) {
