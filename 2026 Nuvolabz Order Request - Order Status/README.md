@@ -16,7 +16,7 @@ The public JSON contains only the product/task, PIC, status, due date, and month
 
 ## Automatic December refresh
 
-The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the December sheet once a day at 07:00 UTC+8 and deploys the dashboard. It reads only the `Task`, `Status`, `PIC Control`, and `Due date` columns from the `Request Dec.2026` tab. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
+The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the December sheet once an hour at minute 17 (UTC) and deploys the dashboard. It reads only the `Task`, `Status`, `PIC Control`, and `Due date` columns from the `Request Dec.2026` tab. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
 
 Set up the private source connection:
 
