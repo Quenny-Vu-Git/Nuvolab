@@ -8,6 +8,10 @@ Open the published GitHub Pages site. It loads the dashboard data automatically 
 
 The public JSON contains only the product/task, order quantity, finished quantity, received quantity, PIC, status, due date, and month fields used by this dashboard. It does not include full workbook contents, shipment notes, or batch numbers. Anyone who can access the public site can read these included fields.
 
+## Order update alerts
+
+Select **Enable update alerts** and allow notifications in the browser. While the dashboard is open, it checks for order data changes every 5 minutes and shows a browser notification when it detects an update. The first load establishes a baseline and does not trigger an alert. Notifications require a browser that supports them and permission to show desktop notifications; the dashboard must remain open.
+
 ## Reading the numbers
 
 - Counts are source rows, not unique orders. An order carried forward between months can appear more than once.

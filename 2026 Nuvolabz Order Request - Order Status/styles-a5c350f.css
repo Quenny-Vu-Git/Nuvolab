@@ -23,12 +23,18 @@ button, select { font: inherit; }
 
 .dashboard-shell { width: min(940px, calc(100% - 32px)); margin: 0 auto; padding: 20px 0 28px; }
 .dashboard-header { min-height: 53px; margin-bottom: 17px; padding: 0 0 13px; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); }
+.header-controls { display: flex; align-items: center; gap: 8px; }
 .brand-block h1 { margin: 0 0 2px; color: #172b4c; font-size: 17px; font-weight: 600; line-height: 1.2; }
 .brand-block p { margin: 0; color: #566a87; font-size: 8px; line-height: 1.4; }
+.update-alerts-button { min-height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; color: #293a55; background: var(--card); font-size: 9px; font-weight: 600; cursor: pointer; }
+.update-alerts-button:focus-visible { outline: 2px solid #8aa8d8; outline-offset: 2px; }
+.update-alerts-button:disabled { opacity: .6; cursor: default; }
 .month-control select { min-width: 70px; height: 28px; padding: 0 7px; border: 0; border-radius: 6px; outline: none; color: #293a55; background: var(--card); font-size: 9px; font-weight: 600; text-transform: uppercase; cursor: pointer; }
 .month-control select:focus-visible { box-shadow: 0 0 0 2px #8aa8d8; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
+.update-alerts-status { min-height: 0; margin: -8px 0 10px; color: var(--muted); font-size: 9px; }
+.update-alerts-status:empty { display: none; }
 .notice { margin-bottom: 10px; padding: 9px 11px; border-left: 3px solid var(--blue); border-radius: 4px; color: #294d80; background: #e8eef8; font-size: 11px; }
 .notice.is-error { border-color: var(--red); color: #963b40; background: #fcebed; }
 .loading-state { min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); font-size: 11px; }
@@ -96,6 +102,8 @@ td.product-cell { overflow-wrap: anywhere; }
 @media (max-width: 420px) {
   .dashboard-shell { width: calc(100% - 22px); padding-top: 13px; }
   .dashboard-header { margin-bottom: 12px; }
+  .header-controls { gap: 5px; }
+  .update-alerts-button { padding: 0 6px; font-size: 8px; }
   .metric-card { min-height: 78px; padding: 9px; }
   .metric-card strong { font-size: 20px; }
   .dashboard-footer { flex-direction: column; gap: 3px; }

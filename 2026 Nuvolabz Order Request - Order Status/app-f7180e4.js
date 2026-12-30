@@ -1,12 +1,15 @@
 "use strict";
 
 const PAGE_SIZE = 5;
+const UPDATE_ALERTS_STORAGE_KEY = "nuvolab-order-update-alerts";
 const recordsPerMonth = new Map();
 const monthFilter = document.querySelector("#month-filter");
 const dashboard = document.querySelector("#dashboard");
 const loadingState = document.querySelector("#loading-state");
 const loadingMessage = document.querySelector("#loading-message");
 const notice = document.querySelector("#notice");
+const updateAlertsButton = document.querySelector("#update-alerts-button");
+const updateAlertsStatus = document.querySelector("#update-alerts-status");
 const ordersBody = document.querySelector("#orders-body");
 const tableEmpty = document.querySelector("#table-empty");
 const pagination = document.querySelector("#pagination");
@@ -15,6 +18,8 @@ const quantityMismatchEmpty = document.querySelector("#quantity-mismatch-empty")
 let outstandingOrders = [];
 let currentPage = 0;
 let refreshInProgress = false;
+let updateAlertsEnabled = false;
+let lastRecordsSnapshot = null;
 
 function normalizeTask(value) {
   return String(value ?? "").trim().toLowerCase();
@@ -234,6 +239,47 @@ function render() {
   renderQuantityMismatches(monthRecords);
 }
 
+function snapshotRecords(records) {
+  return JSON.stringify([...records].sort((a, b) => String(a.id).localeCompare(String(b.id))));
+}
+
+function showOrderUpdateNotification() {
+  if (!updateAlertsEnabled || Notification.permission !== "granted") return;
+  try {
+    const notification = new Notification("Nuvolab order dashboard updated", {
+      body: "Order data has changed. Open the dashboard to review the latest updates."
+    });
+    notification.addEventListener("click", () => {
+      window.focus();
+      notification.close();
+    });
+  } catch (error) {
+    updateAlertsEnabled = false;
+    updateAlertsButton.textContent = "Enable update alerts";
+    updateAlertsStatus.textContent = `Could not show the update alert. ${error.message}`;
+  }
+}
+
+function initializeUpdateAlerts() {
+  if (!("Notification" in window)) {
+    updateAlertsButton.disabled = true;
+    updateAlertsStatus.textContent = "This browser does not support desktop notifications.";
+    return;
+  }
+
+  try {
+    updateAlertsEnabled = Notification.permission === "granted" &&
+      localStorage.getItem(UPDATE_ALERTS_STORAGE_KEY) === "enabled";
+  } catch (error) {
+    updateAlertsStatus.textContent = `Could not load the update alert preference. ${error.message}`;
+  }
+
+  if (updateAlertsEnabled) {
+    updateAlertsButton.textContent = "Disable update alerts";
+    updateAlertsStatus.textContent = "Update alerts are on while this dashboard is open.";
+  }
+}
+
 async function loadDashboardData() {
   if (refreshInProgress) return;
   refreshInProgress = true;
@@ -242,6 +288,8 @@ async function loadDashboardData() {
     if (!response.ok) throw new Error(`Data request failed (${response.status})`);
     const payload = await response.json();
     if (!Array.isArray(payload.records) || payload.records.length === 0) throw new Error("No order records were found.");
+    const currentSnapshot = snapshotRecords(payload.records);
+    const hasOrderUpdates = lastRecordsSnapshot !== null && currentSnapshot !== lastRecordsSnapshot;
 
     const selectedMonth = monthFilter.value;
     const refreshedMonths = new Map();
@@ -262,6 +310,7 @@ async function loadDashboardData() {
 
     recordsPerMonth.clear();
     for (const [monthKey, month] of refreshedMonths) recordsPerMonth.set(monthKey, month);
+    lastRecordsSnapshot = currentSnapshot;
     monthOptions(selectedMonth);
     document.querySelector("#source-summary").textContent = `${payload.sourceFiles} monthly data sources · ${payload.records.length.toLocaleString()} orders`;
     if (payload.generatedAt) {
@@ -280,6 +329,7 @@ async function loadDashboardData() {
     dashboard.hidden = false;
     notice.hidden = true;
     render();
+    if (hasOrderUpdates) showOrderUpdateNotification();
   } catch (error) {
     if (dashboard.hidden) {
       loadingMessage.textContent = "Dashboard data is not available right now.";
@@ -307,7 +357,50 @@ document.querySelector("#next-page").addEventListener("click", () => {
   render();
 });
 
+updateAlertsButton.addEventListener("click", async () => {
+  if (!("Notification" in window)) {
+    updateAlertsStatus.textContent = "This browser does not support desktop notifications.";
+    return;
+  }
+
+  if (updateAlertsEnabled) {
+    updateAlertsEnabled = false;
+    updateAlertsButton.textContent = "Enable update alerts";
+    try {
+      localStorage.removeItem(UPDATE_ALERTS_STORAGE_KEY);
+      updateAlertsStatus.textContent = "Update alerts are off.";
+    } catch (error) {
+      updateAlertsStatus.textContent = `Update alerts are off for this page. Could not save the preference. ${error.message}`;
+    }
+    return;
+  }
+
+  try {
+    const permission = Notification.permission === "granted"
+      ? "granted"
+      : await Notification.requestPermission();
+    if (permission !== "granted") {
+      updateAlertsStatus.textContent = permission === "denied"
+        ? "Notifications are blocked in your browser settings."
+        : "Notification permission was not granted.";
+      return;
+    }
+
+    updateAlertsEnabled = true;
+    updateAlertsButton.textContent = "Disable update alerts";
+    try {
+      localStorage.setItem(UPDATE_ALERTS_STORAGE_KEY, "enabled");
+      updateAlertsStatus.textContent = "Update alerts are on while this dashboard is open.";
+    } catch (error) {
+      updateAlertsStatus.textContent = `Update alerts are on for this page. Could not save the preference. ${error.message}`;
+    }
+  } catch (error) {
+    updateAlertsStatus.textContent = `Could not enable update alerts. ${error.message}`;
+  }
+});
+
+initializeUpdateAlerts();
 loadDashboardData();
 window.setInterval(() => {
-  if (document.visibilityState === "visible") loadDashboardData();
+  loadDashboardData();
 }, 5 * 60 * 1000);

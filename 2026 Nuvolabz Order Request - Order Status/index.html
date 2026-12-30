@@ -18,12 +18,16 @@
         <h1>NUVOLABZ</h1>
         <p>OPERATION PERFORMANCE DASHBOARD</p>
       </div>
-      <label class="month-control">
-        <span class="visually-hidden">Dashboard month</span>
-        <select id="month-filter" aria-label="Select dashboard month"></select>
-      </label>
+      <div class="header-controls">
+        <button id="update-alerts-button" class="update-alerts-button" type="button">Enable update alerts</button>
+        <label class="month-control">
+          <span class="visually-hidden">Dashboard month</span>
+          <select id="month-filter" aria-label="Select dashboard month"></select>
+        </label>
+      </div>
     </header>
 
+    <p class="update-alerts-status" id="update-alerts-status" aria-live="polite"></p>
     <div class="notice" id="notice" role="status" aria-live="polite" hidden></div>
 
     <section class="loading-state" id="loading-state" aria-live="polite">
