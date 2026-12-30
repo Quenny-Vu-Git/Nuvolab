@@ -67,6 +67,10 @@
             <div class="progress-track"><span class="progress-fill fill-progress" id="progress-bar"></span></div>
           </div>
           <div class="status-item">
+            <div class="status-copy"><span>Moved to Next Month</span><strong id="moved-count">0</strong></div>
+            <div class="progress-track"><span class="progress-fill fill-moved" id="moved-bar"></span></div>
+          </div>
+          <div class="status-item">
             <div class="status-copy"><span>Overdue</span><strong id="overdue-count">0</strong></div>
             <div class="progress-track"><span class="progress-fill fill-overdue" id="overdue-bar"></span></div>
           </div>
@@ -94,6 +98,22 @@
             <span id="page-number">1 / 1</span>
             <button id="next-page" type="button" aria-label="Next page" disabled>&rarr;</button>
           </div>
+        </div>
+      </section>
+
+      <section class="content-panel quantity-panel" aria-labelledby="quantity-mismatch-title">
+        <div class="panel-heading">
+          <h2 id="quantity-mismatch-title">Quantity Mismatches</h2>
+          <span id="quantity-mismatch-total">0 orders</span>
+        </div>
+        <div class="table-scroll">
+          <table class="quantity-table">
+            <thead>
+              <tr><th scope="col">Product</th><th scope="col">Order Qty</th><th scope="col">Finished Qty</th><th scope="col">Received Qty</th></tr>
+            </thead>
+            <tbody id="quantity-mismatch-body"></tbody>
+          </table>
+          <p class="table-empty" id="quantity-mismatch-empty" hidden></p>
         </div>
       </section>
 

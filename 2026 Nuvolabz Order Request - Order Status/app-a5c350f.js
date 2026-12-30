@@ -10,6 +10,8 @@ const notice = document.querySelector("#notice");
 const ordersBody = document.querySelector("#orders-body");
 const tableEmpty = document.querySelector("#table-empty");
 const pagination = document.querySelector("#pagination");
+const quantityMismatchBody = document.querySelector("#quantity-mismatch-body");
+const quantityMismatchEmpty = document.querySelector("#quantity-mismatch-empty");
 let outstandingOrders = [];
 let currentPage = 0;
 
@@ -43,17 +45,24 @@ function makeDate(year, month, day) {
 }
 
 function isCompleted(record) {
-  return record.status.trim().toLowerCase() === "completed";
+  return String(record.status ?? "").trim().toLowerCase() === "completed";
+}
+
+function isMovedForward(record) {
+  return record.carriedForward === true ||
+    String(record.status ?? "").trim().toLowerCase() === "move it to next month";
 }
 
 function isOverdue(record) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  return !isCompleted(record) && record.dueDate instanceof Date && record.dueDate < today;
+  return !isCompleted(record) && !isMovedForward(record) &&
+    record.dueDate instanceof Date && record.dueDate < today;
 }
 
 function orderCategory(record) {
   if (isCompleted(record)) return "completed";
+  if (isMovedForward(record)) return "moved";
   return isOverdue(record) ? "overdue" : "progress";
 }
 
@@ -71,7 +80,8 @@ function currentMonthRecords() {
 function renderMetrics(monthRecords) {
   const completed = monthRecords.filter(isCompleted).length;
   const overdue = monthRecords.filter(isOverdue).length;
-  const inProgress = monthRecords.length - completed - overdue;
+  const moved = monthRecords.filter(isMovedForward).length;
+  const inProgress = monthRecords.length - completed - overdue - moved;
   const completionRate = monthRecords.length ? ((completed / monthRecords.length) * 100).toFixed(1) : "0.0";
 
   document.querySelector("#metric-total").textContent = monthRecords.length.toLocaleString();
@@ -82,16 +92,18 @@ function renderMetrics(monthRecords) {
 
   document.querySelector("#completed-count").textContent = completed.toLocaleString();
   document.querySelector("#progress-count").textContent = inProgress.toLocaleString();
+  document.querySelector("#moved-count").textContent = moved.toLocaleString();
   document.querySelector("#overdue-count").textContent = overdue.toLocaleString();
   const denominator = monthRecords.length || 1;
   document.querySelector("#completed-bar").style.width = `${(completed / denominator) * 100}%`;
   document.querySelector("#progress-bar").style.width = `${(inProgress / denominator) * 100}%`;
+  document.querySelector("#moved-bar").style.width = `${(moved / denominator) * 100}%`;
   document.querySelector("#overdue-bar").style.width = `${(overdue / denominator) * 100}%`;
 }
 
 function renderOutstanding(monthRecords) {
   outstandingOrders = monthRecords.filter((record) => !isCompleted(record)).sort((a, b) => {
-    const categoryOrder = { overdue: 0, progress: 1 };
+    const categoryOrder = { overdue: 0, moved: 1, progress: 2 };
     const categoryDifference = categoryOrder[orderCategory(a)] - categoryOrder[orderCategory(b)];
     const dueA = a.dueDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
     const dueB = b.dueDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
@@ -118,7 +130,11 @@ function renderOutstanding(monthRecords) {
     const badge = document.createElement("span");
     const category = orderCategory(record);
     badge.className = `status-badge status-${category}`;
-    badge.textContent = category === "overdue" ? "Overdue" : "In progress";
+    badge.textContent = category === "overdue"
+      ? "Overdue"
+      : category === "moved"
+        ? "Moved to next month"
+        : "In progress";
     status.append(badge);
     row.append(product, pic, status);
     ordersBody.append(row);
@@ -130,10 +146,43 @@ function renderOutstanding(monthRecords) {
   document.querySelector("#next-page").disabled = currentPage >= pageCount - 1;
 }
 
+function displayQuantity(value) {
+  return String(value ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join(" + ") || "-";
+}
+
+function renderQuantityMismatches(monthRecords) {
+  const mismatches = monthRecords.filter((record) => record.quantityComparable && record.quantityMismatch);
+  const hasQuantityData = monthRecords.some((record) => record.orderQty || record.finishedQty || record.receivedQty);
+  quantityMismatchBody.replaceChildren();
+  quantityMismatchEmpty.hidden = mismatches.length > 0;
+  quantityMismatchEmpty.textContent = hasQuantityData
+    ? "No comparable quantity mismatches found. Orders missing any quantity are skipped."
+    : "Quantity data is not available for this month.";
+  document.querySelector("#quantity-mismatch-total").textContent = `${mismatches.length} ${mismatches.length === 1 ? "order" : "orders"}`;
+
+  for (const record of mismatches) {
+    const row = document.createElement("tr");
+    const product = document.createElement("td");
+    product.className = "product-cell";
+    product.textContent = record.task || "Untitled order";
+    row.append(product);
+
+    for (const value of [record.orderQty, record.finishedQty, record.receivedQty]) {
+      const cell = document.createElement("td");
+      cell.textContent = displayQuantity(value);
+      if (value) cell.title = String(value).trim();
+      row.append(cell);
+    }
+
+    quantityMismatchBody.append(row);
+  }
+}
+
 function render() {
   const monthRecords = currentMonthRecords();
   renderMetrics(monthRecords);
   renderOutstanding(monthRecords);
+  renderQuantityMismatches(monthRecords);
 }
 
 async function loadDashboardData() {

@@ -6,7 +6,16 @@ import path from "node:path";
 const MONTH_KEY = "2026-12";
 const MONTH_LABEL = "Dec 2026";
 const SHEET_NAME = "Request Dec.2026";
-const COLUMN_RANGES = ["A:A", "F:F", "L:L", "M:M"];
+const COLUMN_RANGES = ["A:A", "C:C", "F:F", "L:L", "M:M", "N:N", "Q:Q"];
+const EXPECTED_HEADERS = [
+  "task",
+  "order qty",
+  "status",
+  "pic control",
+  "due date",
+  "finished qty",
+  "received qty ( kl team update )"
+];
 const GOOGLE_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 
@@ -47,6 +56,42 @@ function formatDueDate(value, monthKey = MONTH_KEY) {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+function parseQuantity(value, sumLines = false) {
+  const text = String(value ?? "").trim();
+  if (!text) return null;
+
+  const lines = sumLines ? text.split(/\r?\n/) : [text.split(/\r?\n/)[0]];
+  const amounts = lines
+    .map((line) => line.match(/(\d[\d,]*(?:\.\d+)?)/)?.[1])
+    .filter(Boolean)
+    .map((amount) => Number(amount.replace(/,/g, "")));
+  if (amounts.length === 0 || amounts.some((amount) => !Number.isFinite(amount))) return null;
+  return amounts.reduce((total, amount) => total + amount, 0);
+}
+
+function compareQuantities(orderQty, finishedQty, receivedQty) {
+  const orderQtyValue = parseQuantity(orderQty);
+  const finishedQtyValue = parseQuantity(finishedQty);
+  const receivedQtyValue = parseQuantity(receivedQty, true);
+  const values = [orderQtyValue, finishedQtyValue, receivedQtyValue];
+  const quantityComparable = values.every((value) => Number.isFinite(value));
+
+  return {
+    orderQtyValue,
+    finishedQtyValue,
+    receivedQtyValue,
+    quantityComparable,
+    quantityMismatch: quantityComparable && (
+      Math.abs(orderQtyValue - finishedQtyValue) > 1e-9 ||
+      Math.abs(finishedQtyValue - receivedQtyValue) > 1e-9
+    )
+  };
+}
+
+function isMovedForwardStatus(status) {
+  return String(status ?? "").trim().toLowerCase() === "move it to next month";
+}
+
 export function recordsFromColumnRanges(valueRanges) {
   if (!Array.isArray(valueRanges) || valueRanges.length !== COLUMN_RANGES.length) {
     throw new Error("Google Sheets returned an unexpected number of column ranges.");
@@ -54,9 +99,8 @@ export function recordsFromColumnRanges(valueRanges) {
 
   const columns = valueRanges.map((range) => range.values ?? []);
   const headers = columns.map((rows) => normalizeHeader(rows[0]?.[0]));
-  const expectedHeaders = ["task", "status", "pic control", "due date"];
-  for (let index = 0; index < expectedHeaders.length; index += 1) {
-    if (headers[index] !== expectedHeaders[index]) {
+  for (let index = 0; index < EXPECTED_HEADERS.length; index += 1) {
+    if (headers[index] !== EXPECTED_HEADERS[index]) {
       throw new Error(`Unexpected header in requested column ${COLUMN_RANGES[index]}.`);
     }
   }
@@ -67,15 +111,26 @@ export function recordsFromColumnRanges(valueRanges) {
     const sheetRow = rowIndex + 1;
     const valueAt = (columnIndex) => String(columns[columnIndex][rowIndex]?.[0] ?? "").trim();
     const task = valueAt(0);
-    const status = valueAt(1);
+    const orderQty = valueAt(1);
+    const status = valueAt(2);
+    const pic = valueAt(3);
+    const dueDate = valueAt(4);
+    const finishedQty = valueAt(5);
+    const receivedQty = valueAt(6);
     if (!task && !status) continue;
+    const carriedForward = isMovedForwardStatus(status);
 
     records.push({
       id: `google-sheet-${sheetRow}`,
       task: task || "Untitled row",
+      orderQty,
+      finishedQty,
+      receivedQty,
+      ...compareQuantities(orderQty, finishedQty, receivedQty),
       status: status || "Unspecified",
-      dueDate: formatDueDate(valueAt(3)),
-      pic: valueAt(2),
+      carriedForward,
+      dueDate: formatDueDate(dueDate),
+      pic,
       monthKey: MONTH_KEY,
       monthLabel: MONTH_LABEL,
       monthOrder: 12

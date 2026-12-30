@@ -2,19 +2,42 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mergeDecemberRecords, recordsFromColumnRanges } from "./sync-google-sheet.mjs";
 
-test("maps the selected columns and normalizes December due dates", () => {
-  const records = recordsFromColumnRanges([
-    { values: [["Task"], ["Cleaner"], ["Toner"], [""]] },
-    { values: [["Status"], ["Completed"], ["In progress"], [""]] },
-    { values: [["PIC\nControl"], ["Aslam"], ["Quy"], [""]] },
-    { values: [["Due date"], ["24/12"], ["15/12/26"], [""]] }
-  ]);
+function makeRanges(rows) {
+  const headers = [
+    "Task",
+    "Order QTY",
+    "Status",
+    "PIC\nControl",
+    "Due date",
+    "Finished Qty",
+    "Received \nQty\n ( Kl team Update ) "
+  ];
+  return headers.map((header, columnIndex) => ({
+    values: [[header], ...rows.map((row) => [row[columnIndex] ?? ""])]
+  }));
+}
+
+test("maps selected columns, normalizes due dates, and compares quantities", () => {
+  const records = recordsFromColumnRanges(makeRanges([
+    ["Cleaner", "2,000", "Completed", "Aslam", "24/12", "1,800", "1800"],
+    ["Toner", "1,500 set", "In progress", "Quy", "15/12/26", "750", "500PC\n250"],
+    ["Partial", "20", "In progress", "Minh", "20/12", "", "10"]
+  ]));
 
   assert.deepEqual(records, [
     {
       id: "google-sheet-2",
       task: "Cleaner",
+      orderQty: "2,000",
+      finishedQty: "1,800",
+      receivedQty: "1800",
+      orderQtyValue: 2000,
+      finishedQtyValue: 1800,
+      receivedQtyValue: 1800,
+      quantityComparable: true,
+      quantityMismatch: true,
       status: "Completed",
+      carriedForward: false,
       dueDate: "2026-12-24",
       pic: "Aslam",
       monthKey: "2026-12",
@@ -24,9 +47,37 @@ test("maps the selected columns and normalizes December due dates", () => {
     {
       id: "google-sheet-3",
       task: "Toner",
+      orderQty: "1,500 set",
+      finishedQty: "750",
+      receivedQty: "500PC\n250",
+      orderQtyValue: 1500,
+      finishedQtyValue: 750,
+      receivedQtyValue: 750,
+      quantityComparable: true,
+      quantityMismatch: true,
       status: "In progress",
+      carriedForward: false,
       dueDate: "2026-12-15",
       pic: "Quy",
+      monthKey: "2026-12",
+      monthLabel: "Dec 2026",
+      monthOrder: 12
+    },
+    {
+      id: "google-sheet-4",
+      task: "Partial",
+      orderQty: "20",
+      finishedQty: "",
+      receivedQty: "10",
+      orderQtyValue: 20,
+      finishedQtyValue: null,
+      receivedQtyValue: 10,
+      quantityComparable: false,
+      quantityMismatch: false,
+      status: "In progress",
+      carriedForward: false,
+      dueDate: "2026-12-20",
+      pic: "Minh",
       monthKey: "2026-12",
       monthLabel: "Dec 2026",
       monthOrder: 12
@@ -34,26 +85,25 @@ test("maps the selected columns and normalizes December due dates", () => {
   ]);
 });
 
+test("marks moved-forward rows without creating a duplicate record", () => {
+  const records = recordsFromColumnRanges(makeRanges([
+    ["Carry over", "20", "Move it to next month", "Quy", "20/12", "", ""]
+  ]));
+
+  assert.equal(records.length, 1);
+  assert.equal(records[0].carriedForward, true);
+  assert.equal(records[0].status, "Move it to next month");
+});
+
 test("rejects unexpected sheet headers instead of replacing existing data", () => {
-  assert.throws(
-    () => recordsFromColumnRanges([
-      { values: [["Product"], ["Cleaner"]] },
-      { values: [["Status"], ["Completed"]] },
-      { values: [["PIC Control"], ["Aslam"]] },
-      { values: [["Due date"], ["24/12"]] }
-    ]),
-    /Unexpected header/
-  );
+  const ranges = makeRanges([["Cleaner", "20", "Completed", "Aslam", "24/12", "20", "20"]]);
+  ranges[1].values[0] = ["Quantity"];
+  assert.throws(() => recordsFromColumnRanges(ranges), /Unexpected header/);
 });
 
 test("rejects an empty sheet instead of wiping December records", () => {
   assert.throws(
-    () => recordsFromColumnRanges([
-      { values: [["Task"]] },
-      { values: [["Status"]] },
-      { values: [["PIC Control"]] },
-      { values: [["Due date"]] }
-    ]),
+    () => recordsFromColumnRanges(makeRanges([])),
     /no order rows/
   );
 });
@@ -72,18 +122,16 @@ test("replaces only December while preserving historical months", () => {
 });
 
 test("keeps all 41 data rows from the 42-row sheet, excluding only the header", () => {
-  const values = Array.from({ length: 42 }, (_, rowIndex) => [`Order ${rowIndex + 1}`]);
-  const status = Array.from({ length: 42 }, (_, rowIndex) => [rowIndex === 0 ? "Status" : "In progress"]);
-  const pic = Array.from({ length: 42 }, (_, rowIndex) => [rowIndex === 0 ? "PIC Control" : "PIC"]);
-  const dueDate = Array.from({ length: 42 }, (_, rowIndex) => [rowIndex === 0 ? "Due date" : "24/12"]);
-  values[0] = ["Task"];
-
-  const records = recordsFromColumnRanges([
-    { values },
-    { values: status },
-    { values: pic },
-    { values: dueDate }
+  const rows = Array.from({ length: 41 }, (_, index) => [
+    `Order ${index + 1}`,
+    "200",
+    "In progress",
+    "PIC",
+    "24/12",
+    "200",
+    "200"
   ]);
+  const records = recordsFromColumnRanges(makeRanges(rows));
 
   assert.equal(records.length, 41);
   assert.equal(records.some((record) => record.id === "google-sheet-42"), true);
