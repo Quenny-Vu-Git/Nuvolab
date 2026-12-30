@@ -17,7 +17,7 @@ The public JSON contains only the product/task, order quantity, finished quantit
 
 ## Automatic December refresh
 
-The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the December sheet once an hour at minute 17 (UTC) and deploys the dashboard. It reads only the `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)` columns from the `Request Dec.2026` tab. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
+The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the December sheet every 5 minutes (UTC) and deploys the dashboard. It reads only the `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)` columns from the `Request Dec.2026` tab. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
 
 The Quantity Mismatches table lists orders where any of those three quantity values differ. Rows are skipped if a quantity is blank or cannot be parsed; multiple numeric entries on separate Received Qty lines are added together for comparison. The table shows the original quantity text and does not convert units.
 
@@ -27,7 +27,7 @@ Set up the private source connection:
 2. Share the spreadsheet with the service account's `client_email` as **Viewer**. Set the spreadsheet's general access to **Restricted**; the service account's direct permission is sufficient.
 3. In the GitHub repository, open **Settings > Secrets and variables > Actions** and add secrets named `GOOGLE_SERVICE_ACCOUNT_JSON` (the complete service-account JSON key) and `GOOGLE_SHEET_ID` (the spreadsheet ID).
 4. In **Settings > Pages**, set the build and deployment source to **GitHub Actions**.
-5. Run **Actions > Refresh Nuvolab Order Dashboard > Run workflow** once to verify the connection. Later runs happen hourly; pushes to the dashboard files also refresh and deploy it.
+5. Run **Actions > Refresh Nuvolab Order Dashboard > Run workflow** once to verify the connection. Later runs happen every 5 minutes; pushes to the dashboard files also refresh and deploy it.
 
 The workflow keeps the service-account key in GitHub Actions secrets and requests read-only Sheets access. Never put the key in the repository or chat. The dashboard is public, so the seven selected fields are public when deployed. Do not include information that should remain confidential.
 
