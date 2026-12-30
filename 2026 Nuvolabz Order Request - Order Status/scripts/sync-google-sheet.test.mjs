@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeDecemberRecords, recordsFromColumnRanges } from "./sync-google-sheet.mjs";
+import {
+  mergeDecemberRecords,
+  recordsFromColumnRanges,
+  sheetTitleFromMetadata
+} from "./sync-google-sheet.mjs";
 
 function makeRanges(rows) {
   const headers = [
@@ -16,6 +20,23 @@ function makeRanges(rows) {
     values: [[header], ...rows.map((row) => [row[columnIndex] ?? ""])]
   }));
 }
+
+test("resolves the selected tab by its stable Google Sheets ID", () => {
+  const title = sheetTitleFromMetadata({
+    sheets: [
+      { properties: { sheetId: 7, title: "Archive" } },
+      { properties: { sheetId: 1261343647, title: "December 2026" } }
+    ]
+  });
+  assert.equal(title, "December 2026");
+});
+
+test("reports when the configured Google Sheets tab no longer exists", () => {
+  assert.throws(
+    () => sheetTitleFromMetadata({ sheets: [] }),
+    /tab 1261343647 was not found/
+  );
+});
 
 test("maps selected columns, normalizes due dates, and compares quantities", () => {
   const records = recordsFromColumnRanges(makeRanges([

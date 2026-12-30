@@ -14,19 +14,19 @@ The public JSON contains only the product/task, order quantity, finished quantit
 - Orders with the status `Move it to next month` keep that exact status text in the dashboard and also show the calculated target month and completion month when available. They remain one row in their source month and are not counted as overdue.
 - For carried-forward orders, the dashboard calculates the target month as the month immediately after the source month. If the same task appears as `Completed` in a later month, the status also shows the completion month.
 - `Overdue` means a non-completed order has a due date before the visitor's local date. Rows with an unreadable or missing due date remain in `In progress`.
-- Historical workbook months are read from the leading `MM.2026` in each filename. December 2026 is read from the `Request Dec.2026` Google Sheets tab.
+- Historical workbook months are read from the leading `MM.2026` in each filename. December 2026 is read from the linked December workbook's selected worksheet.
 
 ## Automatic December refresh
 
-The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the December sheet every 5 minutes (UTC) and deploys the dashboard. An open dashboard also checks for newly deployed data every 5 minutes and shows the last sync time. It reads only the `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)` columns from the `Request Dec.2026` tab. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
+The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the linked December 2026 Google Sheet every 5 minutes (UTC) and deploys the dashboard. It locates the worksheet by its stable tab ID, so renaming the tab does not break sync. An open dashboard also checks for newly deployed data every 5 minutes and shows the last sync time. It reads only the `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)` columns. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
 
 The Quantity Mismatches table lists orders where any of those three quantity values differ. Rows are skipped if a quantity is blank or cannot be parsed; multiple numeric entries on separate Received Qty lines are added together for comparison. The table shows the original quantity text and does not convert units.
 
 Set up the private source connection:
 
 1. In Google Cloud, enable the Google Sheets API and create a service account with a JSON key.
-2. Share the spreadsheet with the service account's `client_email` as **Viewer**. Set the spreadsheet's general access to **Restricted**; the service account's direct permission is sufficient.
-3. In the GitHub repository, open **Settings > Secrets and variables > Actions** and add secrets named `GOOGLE_SERVICE_ACCOUNT_JSON` (the complete service-account JSON key) and `GOOGLE_SHEET_ID` (the spreadsheet ID).
+2. Share the linked spreadsheet with the service account's `client_email` as **Viewer**. Set the spreadsheet's general access to **Restricted**; the service account's direct permission is sufficient.
+3. In the GitHub repository, open **Settings > Secrets and variables > Actions** and add a secret named `GOOGLE_SERVICE_ACCOUNT_JSON` containing the complete service-account JSON key.
 4. In **Settings > Pages**, set the build and deployment source to **GitHub Actions**.
 5. Run **Actions > Refresh Nuvolab Order Dashboard > Run workflow** once to verify the connection. Later runs happen every 5 minutes; pushes to the dashboard files also refresh and deploy it.
 

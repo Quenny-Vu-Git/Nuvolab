@@ -5,7 +5,8 @@ import path from "node:path";
 
 const MONTH_KEY = "2026-12";
 const MONTH_LABEL = "Dec 2026";
-const SHEET_NAME = "Request Dec.2026";
+const SHEET_ID = "1RmfsH8GCl2JVFIAwu3_zq-fmEhJ-lVRMnKphThlo-Fo";
+const SHEET_GID = 1261343647;
 const COLUMN_RANGES = ["A:A", "C:C", "F:F", "L:L", "M:M", "N:N", "Q:Q"];
 const EXPECTED_HEADERS = [
   "task",
@@ -21,6 +22,16 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 
 function normalizeHeader(value) {
   return String(value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+export function sheetTitleFromMetadata(spreadsheet, sheetGid = SHEET_GID) {
+  const sheet = spreadsheet?.sheets?.find(
+    (item) => Number(item.properties?.sheetId) === Number(sheetGid)
+  );
+  if (!sheet?.properties?.title) {
+    throw new Error(`Google Sheets tab ${sheetGid} was not found in the configured spreadsheet.`);
+  }
+  return sheet.properties.title;
 }
 
 function formatDueDate(value, monthKey = MONTH_KEY) {
@@ -193,8 +204,26 @@ async function requestAccessToken(serviceAccount) {
   return token.access_token;
 }
 
-async function fetchSheetColumns(sheetId, accessToken) {
-  const quotedSheetName = `'${SHEET_NAME.replace(/'/g, "''")}'`;
+async function fetchSheetTitle(sheetId, accessToken) {
+  const endpoint = new URL(
+    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}`
+  );
+  endpoint.search = new URLSearchParams({
+    fields: "sheets(properties(sheetId,title))"
+  }).toString();
+
+  const response = await fetch(endpoint, {
+    headers: { authorization: `Bearer ${accessToken}` }
+  });
+  if (!response.ok) {
+    throw new Error(`Google spreadsheet metadata read failed (${response.status}); verify Sheets API access.`);
+  }
+
+  return sheetTitleFromMetadata(await response.json());
+}
+
+async function fetchSheetColumns(sheetId, sheetName, accessToken) {
+  const quotedSheetName = `'${sheetName.replace(/'/g, "''")}'`;
   const endpoint = new URL(
     `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values:batchGet`
   );
@@ -215,9 +244,8 @@ async function fetchSheetColumns(sheetId, accessToken) {
 
 async function main() {
   const rawServiceAccount = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
-  const sheetId = process.env.GOOGLE_SHEET_ID;
-  if (!rawServiceAccount || !sheetId) {
-    throw new Error("Set GOOGLE_SERVICE_ACCOUNT_JSON and GOOGLE_SHEET_ID in GitHub Actions secrets before running the sync.");
+  if (!rawServiceAccount) {
+    throw new Error("Set GOOGLE_SERVICE_ACCOUNT_JSON in GitHub Actions secrets before running the sync.");
   }
 
   let serviceAccount;
@@ -231,7 +259,10 @@ async function main() {
   }
 
   const accessToken = await requestAccessToken(serviceAccount);
-  const liveRecords = recordsFromColumnRanges(await fetchSheetColumns(sheetId, accessToken));
+  const sheetName = await fetchSheetTitle(SHEET_ID, accessToken);
+  const liveRecords = recordsFromColumnRanges(
+    await fetchSheetColumns(SHEET_ID, sheetName, accessToken)
+  );
   const dataPath = fileURLToPath(new URL("../data/orders.json", import.meta.url));
   const payload = mergeDecemberRecords(JSON.parse(await readFile(dataPath, "utf8")), liveRecords);
   payload.generatedAt = new Date().toISOString();
