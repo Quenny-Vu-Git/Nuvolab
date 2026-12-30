@@ -68,7 +68,7 @@ td { padding: 7px 0; border-bottom: 1px solid #e8ecf1; color: #1d2b45; font-size
 tbody tr:last-child td { border-bottom: 0; }
 th:first-child, td:first-child { width: 34%; padding-right: 10px; }
 td.product-cell { overflow-wrap: anywhere; }
-.status-badge { font-size: 9px; white-space: nowrap; }
+.status-badge { font-size: 9px; white-space: normal; line-height: 1.25; }
 .status-overdue { color: var(--red); }
 .status-progress { color: #ba7900; }
 .status-moved { color: var(--blue); }

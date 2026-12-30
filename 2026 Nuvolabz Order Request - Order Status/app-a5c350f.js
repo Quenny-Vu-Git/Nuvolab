@@ -15,6 +15,47 @@ const quantityMismatchEmpty = document.querySelector("#quantity-mismatch-empty")
 let outstandingOrders = [];
 let currentPage = 0;
 
+function normalizeTask(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
+function monthAfter(monthKey) {
+  const match = String(monthKey).match(/^(\d{4})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const date = new Date(year, month, 1);
+  return {
+    key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`,
+    label: new Intl.DateTimeFormat("en-GB", { month: "short", year: "numeric" })
+      .format(date)
+  };
+}
+
+function enrichMovedForwardRecords(records) {
+  for (const record of records) {
+    if (!isMovedForward(record)) continue;
+    const nextMonth = monthAfter(record.monthKey);
+    record.movedToMonth = nextMonth?.label ?? "";
+
+    const completion = records
+      .filter((candidate) =>
+        normalizeTask(candidate.task) === normalizeTask(record.task) &&
+        String(candidate.status).trim().toLowerCase() === "completed" &&
+        String(candidate.monthKey) > String(record.monthKey)
+      )
+      .sort((a, b) => String(a.monthKey).localeCompare(String(b.monthKey)))[0];
+    record.completedMonth = completion?.monthLabel ?? "";
+  }
+}
+
+function movedForwardStatusText(record) {
+  const movedTo = record.movedToMonth ? `Moved to ${record.movedToMonth}` : "Moved to next month";
+  return record.completedMonth
+    ? `${movedTo} · Completed in ${record.completedMonth}`
+    : movedTo;
+}
+
 function parseDate(value, monthKey) {
   if (!value) return null;
   const text = String(value).trim();
@@ -133,7 +174,7 @@ function renderOutstanding(monthRecords) {
     badge.textContent = category === "overdue"
       ? "Overdue"
       : category === "moved"
-        ? "Moved to next month"
+        ? movedForwardStatusText(record)
         : "In progress";
     status.append(badge);
     row.append(product, pic, status);
@@ -192,16 +233,20 @@ async function loadDashboardData() {
     const payload = await response.json();
     if (!Array.isArray(payload.records) || payload.records.length === 0) throw new Error("No order records were found.");
 
+    const parsedRecords = [];
     for (const item of payload.records) {
+      const record = { ...item, dueDate: parseDate(item.dueDate, item.monthKey) };
+      parsedRecords.push(record);
       const month = recordsPerMonth.get(item.monthKey) ?? {
         key: item.monthKey,
         label: item.monthLabel,
         order: Number(item.monthOrder),
         records: []
       };
-      month.records.push({ ...item, dueDate: parseDate(item.dueDate, item.monthKey) });
+      month.records.push(record);
       recordsPerMonth.set(item.monthKey, month);
     }
+    enrichMovedForwardRecords(parsedRecords);
 
     monthOptions();
     document.querySelector("#source-summary").textContent = `${payload.sourceFiles} monthly data sources · ${payload.records.length.toLocaleString()} orders`;
