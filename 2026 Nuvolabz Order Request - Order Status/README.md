@@ -18,7 +18,7 @@ The public JSON contains only the product/task, order quantity, finished quantit
 
 ## Automatic December refresh
 
-The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the December sheet every 5 minutes (UTC) and deploys the dashboard. It reads only the `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)` columns from the `Request Dec.2026` tab. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
+The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the December sheet every 5 minutes (UTC) and deploys the dashboard. An open dashboard also checks for newly deployed data every 5 minutes and shows the last sync time. It reads only the `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)` columns from the `Request Dec.2026` tab. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
 
 The Quantity Mismatches table lists orders where any of those three quantity values differ. Rows are skipped if a quantity is blank or cannot be parsed; multiple numeric entries on separate Received Qty lines are added together for comparison. The table shows the original quantity text and does not convert units.
 

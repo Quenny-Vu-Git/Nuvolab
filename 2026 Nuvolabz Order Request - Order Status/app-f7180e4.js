@@ -14,6 +14,7 @@ const quantityMismatchBody = document.querySelector("#quantity-mismatch-body");
 const quantityMismatchEmpty = document.querySelector("#quantity-mismatch-empty");
 let outstandingOrders = [];
 let currentPage = 0;
+let refreshInProgress = false;
 
 function normalizeTask(value) {
   return String(value ?? "").trim().toLowerCase();
@@ -110,11 +111,15 @@ function orderCategory(record) {
   return isOverdue(record) ? "overdue" : "progress";
 }
 
-function monthOptions() {
+function monthOptions(preferredMonth) {
   const months = [...recordsPerMonth.values()].sort((a, b) => a.order - b.order);
   monthFilter.replaceChildren();
   for (const month of months) monthFilter.add(new Option(month.label, month.key));
-  if (months.length) monthFilter.value = months[months.length - 1].key;
+  if (months.length) {
+    monthFilter.value = months.some((month) => month.key === preferredMonth)
+      ? preferredMonth
+      : months[months.length - 1].key;
+  }
 }
 
 function currentMonthRecords() {
@@ -230,43 +235,62 @@ function render() {
 }
 
 async function loadDashboardData() {
+  if (refreshInProgress) return;
+  refreshInProgress = true;
   try {
-    const response = await fetch("./data/orders.json", { cache: "no-cache" });
+    const response = await fetch(`./data/orders.json?refresh=${Date.now()}`, { cache: "no-store" });
     if (!response.ok) throw new Error(`Data request failed (${response.status})`);
     const payload = await response.json();
     if (!Array.isArray(payload.records) || payload.records.length === 0) throw new Error("No order records were found.");
 
+    const selectedMonth = monthFilter.value;
+    const refreshedMonths = new Map();
     const parsedRecords = [];
     for (const item of payload.records) {
       const record = { ...item, dueDate: parseDate(item.dueDate, item.monthKey) };
       parsedRecords.push(record);
-      const month = recordsPerMonth.get(item.monthKey) ?? {
+      const month = refreshedMonths.get(item.monthKey) ?? {
         key: item.monthKey,
         label: item.monthLabel,
         order: Number(item.monthOrder),
         records: []
       };
       month.records.push(record);
-      recordsPerMonth.set(item.monthKey, month);
+      refreshedMonths.set(item.monthKey, month);
     }
     enrichMovedForwardRecords(parsedRecords);
 
-    monthOptions();
+    recordsPerMonth.clear();
+    for (const [monthKey, month] of refreshedMonths) recordsPerMonth.set(monthKey, month);
+    monthOptions(selectedMonth);
     document.querySelector("#source-summary").textContent = `${payload.sourceFiles} monthly data sources · ${payload.records.length.toLocaleString()} orders`;
     if (payload.generatedAt) {
       const updated = new Date(payload.generatedAt);
       if (!Number.isNaN(updated.getTime())) {
-        document.querySelector("#data-updated").textContent = `Data updated ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" }).format(updated)}`;
+        document.querySelector("#data-updated").textContent = `Data last synced ${new Intl.DateTimeFormat("en-GB", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit"
+        }).format(updated)}`;
       }
     }
     loadingState.hidden = true;
     dashboard.hidden = false;
+    notice.hidden = true;
     render();
   } catch (error) {
-    loadingMessage.textContent = "Dashboard data is not available right now.";
-    notice.textContent = `${error.message} Please try again later.`;
+    if (dashboard.hidden) {
+      loadingMessage.textContent = "Dashboard data is not available right now.";
+      notice.textContent = `${error.message} Please try again later.`;
+    } else {
+      notice.textContent = `Could not refresh data. Showing the last synced data. ${error.message}`;
+    }
     notice.hidden = false;
     notice.classList.add("is-error");
+  } finally {
+    refreshInProgress = false;
   }
 }
 
@@ -284,3 +308,6 @@ document.querySelector("#next-page").addEventListener("click", () => {
 });
 
 loadDashboardData();
+window.setInterval(() => {
+  if (document.visibilityState === "visible") loadDashboardData();
+}, 5 * 60 * 1000);
