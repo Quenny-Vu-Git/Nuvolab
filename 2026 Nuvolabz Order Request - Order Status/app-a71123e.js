@@ -50,10 +50,13 @@ function enrichMovedForwardRecords(records) {
 }
 
 function movedForwardStatusText(record) {
-  const movedTo = record.movedToMonth ? `Moved to ${record.movedToMonth}` : "Moved to next month";
+  const sheetStatus = String(record.status ?? "").trim() || "Move it to next month";
+  const movedTo = record.movedToMonth ? `Moved to ${record.movedToMonth}` : "";
   return record.completedMonth
-    ? `${movedTo} · Completed in ${record.completedMonth}`
-    : movedTo;
+    ? `${sheetStatus} · ${movedTo} · Completed in ${record.completedMonth}`
+    : movedTo
+      ? `${sheetStatus} · ${movedTo}`
+      : sheetStatus;
 }
 
 function parseDate(value, monthKey) {
@@ -175,7 +178,7 @@ function renderOutstanding(monthRecords) {
       ? "Overdue"
       : category === "moved"
         ? movedForwardStatusText(record)
-        : "In progress";
+        : String(record.status ?? "").trim() || "In progress";
     status.append(badge);
     row.append(product, pic, status);
     ordersBody.append(row);

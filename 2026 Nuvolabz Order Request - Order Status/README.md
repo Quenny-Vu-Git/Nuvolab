@@ -11,7 +11,7 @@ The public JSON contains only the product/task, order quantity, finished quantit
 ## Reading the numbers
 
 - Counts are source rows, not unique orders. An order carried forward between months can appear more than once.
-- Orders with the status `Move it to next month` are shown with the status `Moved to next month` in the dashboard. They remain one row in their source month and are not counted as overdue.
+- Orders with the status `Move it to next month` keep that exact status text in the dashboard and also show the calculated target month and completion month when available. They remain one row in their source month and are not counted as overdue.
 - For carried-forward orders, the dashboard calculates the target month as the month immediately after the source month. If the same task appears as `Completed` in a later month, the status also shows the completion month.
 - `Overdue` means a non-completed order has a due date before the visitor's local date. Rows with an unreadable or missing due date remain in `In progress`.
 - Historical workbook months are read from the leading `MM.2026` in each filename. December 2026 is read from the `Request Dec.2026` Google Sheets tab.
