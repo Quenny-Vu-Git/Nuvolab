@@ -50,7 +50,7 @@ jobs:
           dashboard="2026 Nuvolabz Order Request - Order Status"
           mkdir -p "$site/$dashboard/data"
           cp index.html "$site/"
-          cp "$dashboard/index.html" "$dashboard/app-f7180e4.js" "$dashboard/styles-a5c350f.css" "$site/$dashboard/"
+          cp "$dashboard/index.html" "$dashboard/app-f7180e4.js" "$dashboard/sheet-data.mjs" "$dashboard/styles-a5c350f.css" "$site/$dashboard/"
           cp "$dashboard/data/orders.json" "$site/$dashboard/data/"
 
       - name: Configure GitHub Pages

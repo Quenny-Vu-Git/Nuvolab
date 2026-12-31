@@ -10,7 +10,7 @@ The public JSON contains only the product/task, order quantity, finished quantit
 
 ## Order update alerts
 
-Select **Enable update alerts** and allow notifications in the browser. While the dashboard is open, it checks for order data changes every 5 minutes and shows a browser notification when it detects an update. The first load establishes a baseline and does not trigger an alert. Notifications require a browser that supports them and permission to show desktop notifications; the dashboard must remain open.
+Select **Enable update alerts** and allow notifications in the browser. While the dashboard is open, it checks the Google Sheet every 5 seconds and shows a browser notification when it detects an order change. The first load establishes a baseline and does not trigger an alert. Notifications require a browser that supports them and permission to show desktop notifications; the dashboard must remain open.
 
 ## Reading the numbers
 
@@ -23,9 +23,9 @@ Select **Enable update alerts** and allow notifications in the browser. While th
 
 ## Automatic December refresh
 
-The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the linked December 2026 Google Sheet through its CSV query endpoint every 5 minutes (UTC) and deploys the dashboard. It locates the worksheet by its stable tab ID, so renaming the tab does not break sync. The query selects only the `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)` columns. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
+While a dashboard page is open, it reads the linked December 2026 Google Sheet directly through its CSV query endpoint every 5 seconds. The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow also fetches the same source every 5 minutes (UTC) as the saved-data fallback. Both locate the worksheet by its stable tab ID, so renaming the tab does not break sync. The query selects only the `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)` columns. The header row is not counted as an order; all data rows are included. Other months remain in the saved dashboard data.
 
-An open dashboard also checks for newly deployed data every 5 minutes and shows the last sync time.
+The dashboard shows the time of its latest successful direct read from Google Sheets. Five-second polling applies only while a dashboard page is open; each open tab makes up to 12 requests per minute, and browser scheduling or network latency can delay an individual refresh.
 
 The Quantity Mismatches table lists orders where any of those three quantity values differ. Rows are skipped if a quantity is blank or cannot be parsed; multiple numeric entries on separate Received Qty lines are added together for comparison. The table shows the original quantity text and does not convert units.
 

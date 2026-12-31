@@ -1,6 +1,10 @@
+import { createSheetCsvUrl, recordsFromCsv } from "./sheet-data.mjs";
+
 "use strict";
 
 const PAGE_SIZE = 5;
+const LIVE_REFRESH_INTERVAL = 5 * 1000;
+const LIVE_MONTH_KEY = "2026-12";
 const UPDATE_ALERTS_STORAGE_KEY = "nuvolab-order-update-alerts";
 const recordsPerMonth = new Map();
 const monthFilter = document.querySelector("#month-filter");
@@ -20,6 +24,7 @@ let currentPage = 0;
 let refreshInProgress = false;
 let updateAlertsEnabled = false;
 let lastRecordsSnapshot = null;
+let savedDashboardPayload = null;
 
 function normalizeTask(value) {
   return String(value ?? "").trim().toLowerCase();
@@ -294,10 +299,37 @@ async function loadDashboardData() {
   if (refreshInProgress) return;
   refreshInProgress = true;
   try {
-    const response = await fetch(`./data/orders.json?refresh=${Date.now()}`, { cache: "no-store" });
-    if (!response.ok) throw new Error(`Data request failed (${response.status})`);
-    const payload = await response.json();
-    if (!Array.isArray(payload.records) || payload.records.length === 0) throw new Error("No order records were found.");
+    if (!savedDashboardPayload) {
+      const response = await fetch(`./data/orders.json?refresh=${Date.now()}`, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Saved data request failed (${response.status})`);
+      savedDashboardPayload = await response.json();
+      if (!Array.isArray(savedDashboardPayload.records) || savedDashboardPayload.records.length === 0) {
+        throw new Error("No saved order records were found.");
+      }
+    }
+
+    let payload;
+    let sheetError = null;
+    try {
+      const response = await fetch(createSheetCsvUrl(), {
+        headers: { accept: "text/csv" },
+        cache: "no-store"
+      });
+      if (!response.ok) throw new Error(`Google Sheets request failed (${response.status})`);
+      const liveRecords = recordsFromCsv(await response.text());
+      payload = {
+        ...savedDashboardPayload,
+        records: savedDashboardPayload.records
+          .filter((record) => record.monthKey !== LIVE_MONTH_KEY)
+          .concat(liveRecords),
+        generatedAt: new Date().toISOString()
+      };
+    } catch (error) {
+      if (lastRecordsSnapshot !== null) throw error;
+      payload = savedDashboardPayload;
+      sheetError = error;
+    }
+
     const currentSnapshot = snapshotRecords(payload.records);
     const hasOrderUpdates = lastRecordsSnapshot !== null && currentSnapshot !== lastRecordsSnapshot;
 
@@ -337,7 +369,14 @@ async function loadDashboardData() {
     }
     loadingState.hidden = true;
     dashboard.hidden = false;
-    notice.hidden = true;
+    if (sheetError) {
+      notice.textContent = `Live Google Sheets refresh failed. Showing saved data. ${sheetError.message}`;
+      notice.hidden = false;
+      notice.classList.add("is-error");
+    } else {
+      notice.hidden = true;
+      notice.classList.remove("is-error");
+    }
     render();
     if (hasOrderUpdates) showOrderUpdateNotification();
   } catch (error) {
@@ -413,4 +452,4 @@ initializeUpdateAlerts();
 loadDashboardData();
 window.setInterval(() => {
   loadDashboardData();
-}, 5 * 60 * 1000);
+}, LIVE_REFRESH_INTERVAL);
