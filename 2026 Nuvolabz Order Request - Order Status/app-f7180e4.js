@@ -1,10 +1,9 @@
-import { createSheetCsvUrl, recordsFromCsv } from "./sheet-data.mjs";
+import { createSheetCsvUrl, LIVE_SHEET_SOURCES, recordsFromCsv } from "./sheet-data.mjs";
 
 "use strict";
 
 const PAGE_SIZE = 5;
 const LIVE_REFRESH_INTERVAL = 5 * 1000;
-const LIVE_MONTH_KEY = "2026-12";
 const UPDATE_ALERTS_STORAGE_KEY = "nuvolab-order-update-alerts";
 const recordsPerMonth = new Map();
 const monthFilter = document.querySelector("#month-filter");
@@ -288,17 +287,21 @@ async function loadDashboardData() {
     let payload;
     let sheetError = null;
     try {
-      const response = await fetch(createSheetCsvUrl(), {
-        headers: { accept: "text/csv" },
-        cache: "no-store"
-      });
-      if (!response.ok) throw new Error(`Google Sheets request failed (${response.status})`);
-      const liveRecords = recordsFromCsv(await response.text());
+      const liveRecordsByMonth = [];
+      for (const source of LIVE_SHEET_SOURCES) {
+        const response = await fetch(createSheetCsvUrl(source.monthKey), {
+          headers: { accept: "text/csv" },
+          cache: "no-store"
+        });
+        if (!response.ok) throw new Error(`Google Sheets request failed (${response.status})`);
+        liveRecordsByMonth.push(recordsFromCsv(await response.text(), source.monthKey));
+      }
+      const liveMonthKeys = new Set(LIVE_SHEET_SOURCES.map((source) => source.monthKey));
       payload = {
         ...savedDashboardPayload,
         records: savedDashboardPayload.records
-          .filter((record) => record.monthKey !== LIVE_MONTH_KEY)
-          .concat(liveRecords),
+          .filter((record) => !liveMonthKeys.has(record.monthKey))
+          .concat(...liveRecordsByMonth),
         generatedAt: new Date().toISOString()
       };
     } catch (error) {

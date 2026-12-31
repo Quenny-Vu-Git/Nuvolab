@@ -19,13 +19,13 @@ Select **Enable update alerts** and allow notifications in the browser. While th
 - Orders with the status `Move it to next month` keep that exact status text in the dashboard and also show the calculated target month and completion month when available. They remain one row in their source month and are not counted as overdue.
 - For carried-forward orders, the dashboard calculates the target month as the month immediately after the source month. If the same task appears as `Completed` in a later month, the status also shows the completion month.
 - `Overdue` means a non-completed order has a due date before the visitor's local date. Rows with an unreadable or missing due date remain in `In progress`.
-- Historical workbook months are read from `.xlsx` files in the linked Drive folder when service-account access is configured. December 2026 is read directly from the linked December Google Sheet.
+- Historical workbook months are read from `.xlsx` files in the linked Drive folder when service-account access is configured. December 2026 and January 2027 are read directly from their linked Google Sheets.
 
-## Automatic December refresh
+## Automatic live-sheet refresh
 
-While a dashboard page is open, it reads the linked December 2026 Google Sheet directly through its CSV query endpoint every 5 seconds. Every 5 minutes (UTC), the `Refresh Nuvolab Order Dashboard` workflow refreshes historical months from `.xlsx` files in the Drive folder, then refreshes December from the Google Sheet and deploys the saved data. Both update paths use only the dashboard fields. The December query selects `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)`; its worksheet is located by stable tab ID. Workbook months are detected from a leading `MM.2026` filename. Other unmodified months are preserved.
+While a dashboard page is open, it reads the linked December 2026 and January 2027 Google Sheets directly through their CSV query endpoints every 5 seconds. Every 5 minutes (UTC), the `Refresh Nuvolab Order Dashboard` workflow refreshes historical months from `.xlsx` files in the Drive folder, then refreshes both Google Sheets and deploys the saved data. Both update paths use only the dashboard fields. Each sheet query selects `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)`; worksheets are selected by stable tab IDs. Workbook months are detected from a leading `MM.2026` filename. Other unmodified months are preserved.
 
-The dashboard shows the time of its latest successful direct read from Google Sheets. Five-second polling applies only while a dashboard page is open; each open tab makes up to 12 requests per minute, and browser scheduling or network latency can delay an individual refresh.
+The dashboard shows the time of its latest successful direct read from Google Sheets. Five-second polling applies only while a dashboard page is open; each open tab makes up to 24 requests per minute for the two live sheets, and browser scheduling or network latency can delay an individual refresh.
 
 The Quantity Mismatches table lists orders where any of those three quantity values differ. Rows are skipped if a quantity is blank or cannot be parsed; multiple numeric entries on separate Received Qty lines are added together for comparison. The table shows the original quantity text and does not convert units.
 

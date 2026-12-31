@@ -1,8 +1,22 @@
-const MONTH_KEY = "2026-12";
-const MONTH_LABEL = "Dec 2026";
 const COLUMN_RANGES = ["A:A", "C:C", "F:F", "L:L", "M:M", "N:N", "Q:Q"];
-const SPREADSHEET_ID = "1RmfsH8GCl2JVFIAwu3_zq-fmEhJ-lVRMnKphThlo-Fo";
-const SHEET_GID = "1261343647";
+export const LIVE_SHEET_SOURCES = [
+  {
+    monthKey: "2026-12",
+    monthLabel: "Dec 2026",
+    monthOrder: 12,
+    recordIdPrefix: "google-sheet",
+    spreadsheetId: "1RmfsH8GCl2JVFIAwu3_zq-fmEhJ-lVRMnKphThlo-Fo",
+    sheetGid: "1261343647"
+  },
+  {
+    monthKey: "2027-01",
+    monthLabel: "Jan 2027",
+    monthOrder: 13,
+    recordIdPrefix: "google-sheet-2027-01",
+    spreadsheetId: "1FTh9KY2dDdCOf-pNwDoge2-_OYnNYCuMmomgSTuK3rw",
+    sheetGid: "0"
+  }
+];
 const EXPECTED_HEADERS = [
   "task",
   "order qty",
@@ -13,10 +27,17 @@ const EXPECTED_HEADERS = [
   "received qty ( kl team update )"
 ];
 
-export function createSheetCsvUrl(refreshToken = Date.now()) {
-  const endpoint = new URL(`https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq`);
+function sourceForMonth(monthKey) {
+  const source = LIVE_SHEET_SOURCES.find((candidate) => candidate.monthKey === monthKey);
+  if (!source) throw new Error(`No live Google Sheets source is configured for ${monthKey}.`);
+  return source;
+}
+
+export function createSheetCsvUrl(monthKey = LIVE_SHEET_SOURCES[0].monthKey, refreshToken = Date.now()) {
+  const source = sourceForMonth(monthKey);
+  const endpoint = new URL(`https://docs.google.com/spreadsheets/d/${source.spreadsheetId}/gviz/tq`);
   endpoint.searchParams.set("tqx", "out:csv");
-  endpoint.searchParams.set("gid", SHEET_GID);
+  endpoint.searchParams.set("gid", source.sheetGid);
   endpoint.searchParams.set("tq", "select A, C, F, L, M, N, Q");
   endpoint.searchParams.set("refresh", String(refreshToken));
   return endpoint;
@@ -155,7 +176,8 @@ function isMovedForwardStatus(status) {
   return String(status ?? "").trim().toLowerCase() === "move it to next month";
 }
 
-export function recordsFromColumnRanges(valueRanges) {
+export function recordsFromColumnRanges(valueRanges, monthKey = LIVE_SHEET_SOURCES[0].monthKey) {
+  const source = sourceForMonth(monthKey);
   if (!Array.isArray(valueRanges) || valueRanges.length !== COLUMN_RANGES.length) {
     throw new Error("Google Sheets returned an unexpected number of column ranges.");
   }
@@ -186,7 +208,7 @@ export function recordsFromColumnRanges(valueRanges) {
       finishedQty !== "" && receivedQty === "";
 
     records.push({
-      id: `google-sheet-${sheetRow}`,
+      id: `${source.recordIdPrefix}-${sheetRow}`,
       task: task || "Untitled row",
       orderQty,
       finishedQty,
@@ -195,20 +217,20 @@ export function recordsFromColumnRanges(valueRanges) {
       ...compareQuantities(orderQty, finishedQty, receivedQty),
       status: status || "Unspecified",
       carriedForward,
-      dueDate: formatDueDate(dueDate),
+      dueDate: formatDueDate(dueDate, source.monthKey),
       pic,
-      monthKey: MONTH_KEY,
-      monthLabel: MONTH_LABEL,
-      monthOrder: 12
+      monthKey: source.monthKey,
+      monthLabel: source.monthLabel,
+      monthOrder: source.monthOrder
     });
   }
 
   if (records.length === 0) {
-    throw new Error("The December sheet contains no order rows; existing dashboard data was not changed.");
+    throw new Error(`The ${source.monthLabel} sheet contains no order rows; existing dashboard data was not changed.`);
   }
   return records;
 }
 
-export function recordsFromCsv(csvText) {
-  return recordsFromColumnRanges(columnRangesFromCsv(csvText));
+export function recordsFromCsv(csvText, monthKey = LIVE_SHEET_SOURCES[0].monthKey) {
+  return recordsFromColumnRanges(columnRangesFromCsv(csvText), monthKey);
 }

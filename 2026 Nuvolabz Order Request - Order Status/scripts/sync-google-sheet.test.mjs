@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  mergeDecemberRecords,
+  mergeLiveSheetRecords,
   recordsFromColumnRanges,
   recordsFromCsv
 } from "./sync-google-sheet.mjs";
+import { createSheetCsvUrl } from "../sheet-data.mjs";
 
 function makeRanges(rows) {
   const headers = [
@@ -92,6 +93,28 @@ test("maps selected columns, normalizes due dates, and compares quantities", () 
   ]);
 });
 
+test("maps the January 2027 sheet to its own month and stable row IDs", () => {
+  const records = recordsFromColumnRanges(makeRanges([
+    ["New order", "100", "Not started", "Quy", "03/01", "", ""]
+  ]), "2027-01");
+
+  assert.equal(records[0].id, "google-sheet-2027-01-2");
+  assert.equal(records[0].dueDate, "2027-01-03");
+  assert.equal(records[0].monthKey, "2027-01");
+  assert.equal(records[0].monthLabel, "Jan 2027");
+  assert.equal(records[0].monthOrder, 13);
+});
+
+test("creates separate CSV endpoints for December and January sources", () => {
+  const decemberUrl = createSheetCsvUrl("2026-12", 1);
+  const januaryUrl = createSheetCsvUrl("2027-01", 1);
+
+  assert.equal(decemberUrl.searchParams.get("gid"), "1261343647");
+  assert.equal(januaryUrl.searchParams.get("gid"), "0");
+  assert.notEqual(decemberUrl.pathname, januaryUrl.pathname);
+  assert.match(januaryUrl.pathname, /1FTh9KY2dDdCOf-pNwDoge2-_OYnNYCuMmomgSTuK3rw/);
+});
+
 test("parses CSV fields with commas, quotes, and embedded newlines", () => {
   const csv = [
     '"Task","Order QTY ","Status","PIC\nControl","Due date","Finished Qty","Received \nQty\n ( Kl team Update ) "',
@@ -145,17 +168,39 @@ test("rejects an empty sheet instead of wiping December records", () => {
   );
 });
 
-test("replaces only December while preserving historical months", () => {
+test("replaces both live months while preserving historical months", () => {
   const february = { monthKey: "2026-02", task: "Older order" };
   const oldDecember = { monthKey: "2026-12", task: "Stale order" };
+  const oldJanuary = { monthKey: "2027-01", task: "Stale January order" };
   const liveDecember = { monthKey: "2026-12", task: "Current order" };
-  const merged = mergeDecemberRecords(
-    { sourceFiles: 11, records: [february, oldDecember] },
-    [liveDecember]
+  const liveJanuary = { monthKey: "2027-01", task: "Current January order" };
+  const merged = mergeLiveSheetRecords(
+    { sourceFiles: 11, records: [february, oldDecember, oldJanuary] },
+    [
+      { monthKey: "2026-12", records: [liveDecember] },
+      { monthKey: "2027-01", records: [liveJanuary] }
+    ]
   );
 
-  assert.deepEqual(merged.records, [february, liveDecember]);
-  assert.equal(merged.sourceFiles, 11);
+  assert.deepEqual(merged.records, [february, liveDecember, liveJanuary]);
+  assert.equal(merged.sourceFiles, 3);
+  assert.equal(
+    mergeLiveSheetRecords(merged, [
+      { monthKey: "2026-12", records: [liveDecember] },
+      { monthKey: "2027-01", records: [liveJanuary] }
+    ]).sourceFiles,
+    3
+  );
+});
+
+test("rejects a missing live month before replacing any records", () => {
+  assert.throws(
+    () => mergeLiveSheetRecords(
+      { records: [{ monthKey: "2026-12", task: "Existing" }] },
+      [{ monthKey: "2026-12", records: [{ monthKey: "2026-12", task: "Fresh" }] }]
+    ),
+    /every configured Google Sheet/
+  );
 });
 
 test("keeps all 41 data rows from the 42-row sheet, excluding only the header", () => {
