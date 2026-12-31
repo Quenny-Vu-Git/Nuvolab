@@ -35,9 +35,15 @@ jobs:
         with:
           node-version: 24
 
-      - name: Test the sheet mapper
+      - name: Test dashboard data mappers
         working-directory: 2026 Nuvolabz Order Request - Order Status
-        run: node --test scripts/sync-google-sheet.test.mjs
+        run: node --test scripts/sync-google-sheet.test.mjs scripts/sync-drive-workbooks.test.mjs
+
+      - name: Refresh historical workbook data from Drive
+        working-directory: 2026 Nuvolabz Order Request - Order Status
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: node scripts/sync-drive-workbooks.mjs
 
       - name: Refresh December data from Google Sheets
         working-directory: 2026 Nuvolabz Order Request - Order Status

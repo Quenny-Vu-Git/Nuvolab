@@ -19,17 +19,23 @@ Select **Enable update alerts** and allow notifications in the browser. While th
 - Orders with the status `Move it to next month` keep that exact status text in the dashboard and also show the calculated target month and completion month when available. They remain one row in their source month and are not counted as overdue.
 - For carried-forward orders, the dashboard calculates the target month as the month immediately after the source month. If the same task appears as `Completed` in a later month, the status also shows the completion month.
 - `Overdue` means a non-completed order has a due date before the visitor's local date. Rows with an unreadable or missing due date remain in `In progress`.
-- Historical workbook months are read from the leading `MM.2026` in each filename. December 2026 is read from the linked December workbook's selected worksheet.
+- Historical workbook months are read from `.xlsx` files in the linked Drive folder when service-account access is configured. December 2026 is read directly from the linked December Google Sheet.
 
 ## Automatic December refresh
 
-While a dashboard page is open, it reads the linked December 2026 Google Sheet directly through its CSV query endpoint every 5 seconds. The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow also fetches the same source every 5 minutes (UTC) as the saved-data fallback. Both locate the worksheet by its stable tab ID, so renaming the tab does not break sync. The query selects only the `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)` columns. The header row is not counted as an order; all data rows are included. Other months remain in the saved dashboard data.
+While a dashboard page is open, it reads the linked December 2026 Google Sheet directly through its CSV query endpoint every 5 seconds. Every 5 minutes (UTC), the `Refresh Nuvolab Order Dashboard` workflow refreshes historical months from `.xlsx` files in the Drive folder, then refreshes December from the Google Sheet and deploys the saved data. Both update paths use only the dashboard fields. The December query selects `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)`; its worksheet is located by stable tab ID. Workbook months are detected from a leading `MM.2026` filename. Other unmodified months are preserved.
 
 The dashboard shows the time of its latest successful direct read from Google Sheets. Five-second polling applies only while a dashboard page is open; each open tab makes up to 12 requests per minute, and browser scheduling or network latency can delay an individual refresh.
 
 The Quantity Mismatches table lists orders where any of those three quantity values differ. Rows are skipped if a quantity is blank or cannot be parsed; multiple numeric entries on separate Received Qty lines are added together for comparison. The table shows the original quantity text and does not convert units.
 
-No Apps Script deployment, service-account key, or GitHub Actions variable is required. The source spreadsheet must be readable without signing in for the scheduled workflow to fetch its CSV. The query and dashboard use only the seven selected fields, but a public CSV query does not make other columns in the source spreadsheet private. Do not use this method if the spreadsheet contains information that should remain confidential; use a filtered Apps Script endpoint or a service account instead.
+To enable private historical workbook sync:
+
+1. Create a Google Cloud service account and enable the Google Drive API for its project.
+2. Share the Drive folder with the service account's `client_email` as **Viewer**.
+3. In the GitHub repository, open **Settings > Secrets and variables > Actions > Secrets** and add `GOOGLE_SERVICE_ACCOUNT_JSON` with the full service-account JSON key. Never paste the key into chat or commit it.
+
+Until that secret is configured, the workflow skips Drive workbook refresh and keeps the existing saved history; December's direct Google Sheet refresh continues to work. Drive workbook data is read-only. The dashboard itself is public and publishes the selected dashboard fields, not the source workbooks.
 
 In **Settings > Pages**, set the build and deployment source to **GitHub Actions**. Run **Actions > Refresh Nuvolab Order Dashboard > Run workflow** once to verify the connection. Later runs happen every 5 minutes; pushes to the dashboard files also refresh and deploy it.
 

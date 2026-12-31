@@ -1,7 +1,15 @@
+param(
+  [string]$WorkbookFolder
+)
+
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $dataFolder = Join-Path $PSScriptRoot "..\data"
-$workbookFolder = Split-Path -Parent $PSScriptRoot
+$workbookFolder = if ([string]::IsNullOrWhiteSpace($WorkbookFolder)) {
+  Split-Path -Parent $PSScriptRoot
+} else {
+  $WorkbookFolder
+}
 $workbooks = Get-ChildItem -LiteralPath $workbookFolder -Filter "*.xlsx" | Sort-Object Name
 if ($workbooks.Count -eq 0) {
   throw "No .xlsx workbooks found in $workbookFolder"
