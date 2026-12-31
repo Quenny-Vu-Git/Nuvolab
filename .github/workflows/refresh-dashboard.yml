@@ -41,8 +41,6 @@ jobs:
 
       - name: Refresh December data from Google Sheets
         working-directory: 2026 Nuvolabz Order Request - Order Status
-        env:
-          ORDER_STATUS_API_URL: ${{ vars.ORDER_STATUS_API_URL }}
         run: node scripts/sync-google-sheet.mjs
 
       - name: Prepare GitHub Pages files

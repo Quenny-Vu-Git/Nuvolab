@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   mergeDecemberRecords,
-  recordsFromColumnRanges
+  recordsFromColumnRanges,
+  recordsFromCsv
 } from "./sync-google-sheet.mjs";
 
 function makeRanges(rows) {
@@ -89,6 +90,26 @@ test("maps selected columns, normalizes due dates, and compares quantities", () 
       monthOrder: 12
     }
   ]);
+});
+
+test("parses CSV fields with commas, quotes, and embedded newlines", () => {
+  const csv = [
+    '"Task","Order QTY ","Status","PIC\nControl","Due date","Finished Qty","Received \nQty\n ( Kl team Update ) "',
+    '"Cleaner, premium","2,000","Completed","Aslam","24/12","1,800","1,800"',
+    '"Hydra ""special""\nMilk","2,000","Completed","Aslam","30/12","1,605",""'
+  ].join("\r\n");
+  const records = recordsFromCsv(csv);
+
+  assert.equal(records[0].task, "Cleaner, premium");
+  assert.equal(records[1].task, 'Hydra "special"\nMilk');
+  assert.equal(records[1].awaitingReceivedQty, true);
+});
+
+test("rejects CSV rows with an unexpected number of columns", () => {
+  assert.throws(
+    () => recordsFromCsv('"Task","Status"\r\n"Cleaner","Completed"'),
+    /unexpected number of columns/
+  );
 });
 
 test("flags completed orders with a finished quantity but no received quantity", () => {

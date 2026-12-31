@@ -23,21 +23,15 @@ Select **Enable update alerts** and allow notifications in the browser. While th
 
 ## Automatic December refresh
 
-The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the linked December 2026 Google Sheet through a read-only Apps Script endpoint every 5 minutes (UTC) and deploys the dashboard. It locates the worksheet by its stable tab ID, so renaming the tab does not break sync. The endpoint returns only the `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)` columns. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
+The `Refresh Nuvolab Order Dashboard` GitHub Actions workflow reads the linked December 2026 Google Sheet through its CSV query endpoint every 5 minutes (UTC) and deploys the dashboard. It locates the worksheet by its stable tab ID, so renaming the tab does not break sync. The query selects only the `Task`, `Order QTY`, `Status`, `PIC Control`, `Due date`, `Finished Qty`, and `Received Qty (KL team Update)` columns. The header row is not counted as an order; all data rows are included. Other months remain in the checked-in dashboard data.
 
 An open dashboard also checks for newly deployed data every 5 minutes and shows the last sync time.
 
 The Quantity Mismatches table lists orders where any of those three quantity values differ. Rows are skipped if a quantity is blank or cannot be parsed; multiple numeric entries on separate Received Qty lines are added together for comparison. The table shows the original quantity text and does not convert units.
 
-Set up the filtered endpoint:
+No Apps Script deployment, service-account key, or GitHub Actions variable is required. The source spreadsheet must be readable without signing in for the scheduled workflow to fetch its CSV. The query and dashboard use only the seven selected fields, but a public CSV query does not make other columns in the source spreadsheet private. Do not use this method if the spreadsheet contains information that should remain confidential; use a filtered Apps Script endpoint or a service account instead.
 
-1. Keep the spreadsheet's general access **Restricted** and make sure the Apps Script owner has **Viewer** access.
-2. Create an Apps Script project and copy [`apps-script/Code.gs`](./apps-script/Code.gs) into it. Run `doGet` once in the Apps Script editor and authorize the requested read access.
-3. Deploy the project as a **Web app**, choose **Execute as me**, and allow **Anyone** to access it. The public endpoint returns only the seven dashboard fields; it does not return shipment details, batch numbers, or expiry data.
-4. In the GitHub repository, open **Settings > Secrets and variables > Actions > Variables** and add `ORDER_STATUS_API_URL` with the deployed web-app URL ending in `/exec`. This URL is not a credential and does not belong in Secrets.
-5. In **Settings > Pages**, set the build and deployment source to **GitHub Actions**. Run **Actions > Refresh Nuvolab Order Dashboard > Run workflow** once to verify the connection. Later runs happen every 5 minutes; pushes to the dashboard files also refresh and deploy it.
-
-The dashboard is public, so the seven selected fields are public when deployed. Do not include information that should remain confidential. If your Google Workspace policy does not allow an Apps Script web app accessible to anyone, use the service-account secret approach instead.
+In **Settings > Pages**, set the build and deployment source to **GitHub Actions**. Run **Actions > Refresh Nuvolab Order Dashboard > Run workflow** once to verify the connection. Later runs happen every 5 minutes; pushes to the dashboard files also refresh and deploy it.
 
 For a local workbook-only rebuild, the legacy `scripts/build-dashboard-data.ps1` script can still regenerate `data/orders.json` from the `.xlsx` files. It does not connect to Google Sheets.
 

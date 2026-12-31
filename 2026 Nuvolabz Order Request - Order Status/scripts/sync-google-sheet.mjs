@@ -5,6 +5,8 @@ import path from "node:path";
 const MONTH_KEY = "2026-12";
 const MONTH_LABEL = "Dec 2026";
 const COLUMN_RANGES = ["A:A", "C:C", "F:F", "L:L", "M:M", "N:N", "Q:Q"];
+const SPREADSHEET_ID = "1RmfsH8GCl2JVFIAwu3_zq-fmEhJ-lVRMnKphThlo-Fo";
+const SHEET_GID = "1261343647";
 const EXPECTED_HEADERS = [
   "task",
   "order qty",
@@ -14,6 +16,66 @@ const EXPECTED_HEADERS = [
   "finished qty",
   "received qty ( kl team update )"
 ];
+
+function parseCsvRows(text) {
+  const source = String(text ?? "").replace(/^\uFEFF/, "");
+  const rows = [];
+  let row = [];
+  let cell = "";
+  let inQuotes = false;
+
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (inQuotes) {
+      if (character === '"') {
+        if (source[index + 1] === '"') {
+          cell += '"';
+          index += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cell += character;
+      }
+      continue;
+    }
+
+    if (character === '"' && cell === "") {
+      inQuotes = true;
+    } else if (character === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (character === "\n" || character === "\r") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+      if (character === "\r" && source[index + 1] === "\n") index += 1;
+    } else {
+      cell += character;
+    }
+  }
+
+  if (inQuotes) throw new Error("Google Sheets returned malformed CSV with an unclosed quoted field.");
+  if (cell !== "" || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function columnRangesFromCsv(csvText) {
+  const rows = parseCsvRows(csvText);
+  if (rows.length === 0) throw new Error("Google Sheets CSV response is empty.");
+  for (let index = 0; index < rows.length; index += 1) {
+    if (rows[index].length !== COLUMN_RANGES.length) {
+      throw new Error(`Google Sheets CSV row ${index + 1} has an unexpected number of columns.`);
+    }
+  }
+  return COLUMN_RANGES.map((_, columnIndex) => ({
+    values: rows.map((row) => [row[columnIndex]])
+  }));
+}
 
 function normalizeHeader(value) {
   return String(value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -142,6 +204,10 @@ export function recordsFromColumnRanges(valueRanges) {
   return records;
 }
 
+export function recordsFromCsv(csvText) {
+  return recordsFromColumnRanges(columnRangesFromCsv(csvText));
+}
+
 export function mergeDecemberRecords(payload, liveRecords) {
   if (!Array.isArray(payload?.records)) throw new Error("Existing dashboard data has no records array.");
   if (!Array.isArray(liveRecords) || liveRecords.length === 0) {
@@ -156,54 +222,28 @@ export function mergeDecemberRecords(payload, liveRecords) {
   };
 }
 
-async function fetchSheetColumns(apiUrl) {
-  let endpoint;
-  try {
-    endpoint = new URL(apiUrl);
-  } catch {
-    throw new Error("ORDER_STATUS_API_URL must be a valid Apps Script web app URL.");
-  }
-  if (
-    endpoint.protocol !== "https:" ||
-    endpoint.hostname !== "script.google.com" ||
-    !endpoint.pathname.startsWith("/macros/s/") ||
-    !endpoint.pathname.endsWith("/exec")
-  ) {
-    throw new Error("ORDER_STATUS_API_URL must point to a deployed script.google.com /exec endpoint.");
-  }
+async function fetchSheetCsv() {
+  const endpoint = new URL(`https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq`);
+  endpoint.searchParams.set("tqx", "out:csv");
+  endpoint.searchParams.set("gid", SHEET_GID);
+  endpoint.searchParams.set("tq", "select A, C, F, L, M, N, Q");
   endpoint.searchParams.set("refresh", String(Date.now()));
 
-  const response = await fetch(endpoint, { headers: { accept: "application/json" } });
+  const response = await fetch(endpoint, { headers: { accept: "text/csv" } });
   if (!response.ok) {
-    throw new Error(`Apps Script order data request failed (${response.status}).`);
+    throw new Error(`Google Sheets CSV request failed (${response.status}).`);
   }
-
-  let payload;
-  try {
-    payload = await response.json();
-  } catch {
-    throw new Error("Apps Script order data endpoint did not return valid JSON.");
-  }
-  if (!Array.isArray(payload.valueRanges)) {
-    throw new Error("Apps Script order data response has an invalid format.");
-  }
-  return payload.valueRanges;
+  return response.text();
 }
 
 async function main() {
-  const apiUrl = process.env.ORDER_STATUS_API_URL;
-  if (!apiUrl) {
-    throw new Error("Set the ORDER_STATUS_API_URL GitHub Actions variable to the deployed Apps Script /exec URL.");
-  }
-  const liveRecords = recordsFromColumnRanges(
-    await fetchSheetColumns(apiUrl)
-  );
+  const liveRecords = recordsFromCsv(await fetchSheetCsv());
   const dataPath = fileURLToPath(new URL("../data/orders.json", import.meta.url));
   const payload = mergeDecemberRecords(JSON.parse(await readFile(dataPath, "utf8")), liveRecords);
   payload.generatedAt = new Date().toISOString();
   const output = `${JSON.stringify(payload, null, 4).replace(/":/g, '":  ')}\n`;
   await writeFile(dataPath, output, "utf8");
-  console.log(`Refreshed ${liveRecords.length} December records from the Apps Script endpoint.`);
+  console.log(`Refreshed ${liveRecords.length} December records from the Google Sheets CSV endpoint.`);
 }
 
 const currentFile = process.argv[1] ? path.resolve(process.argv[1]) : "";
