@@ -15,7 +15,7 @@ Select **Enable update alerts** and allow notifications in the browser. While th
 ## Reading the numbers
 
 - Counts are source rows, not unique orders. An order carried forward between months can appear more than once.
-- Orders with status `Completed`, a filled `Finished Qty`, and an empty `Received Qty` remain in Outstanding Orders as `Completed - waiting for Received Qty update`. They still count as completed in the monthly metrics.
+- The `Orders Moved to Next Month` table only lists rows with status `Move it to next month`. Completed orders waiting for a `Received Qty` update still count as completed in the monthly metrics but do not appear in that table.
 - Orders with the status `Move it to next month` keep that exact status text in the dashboard and also show the calculated target month and completion month when available. They remain one row in their source month and are not counted as overdue.
 - For carried-forward orders, the dashboard calculates the target month as the month immediately after the source month. If the same task appears as `Completed` in a later month, the status also shows the completion month.
 - `Overdue` means a non-completed order has a due date before the visitor's local date. Rows with an unreadable or missing due date remain in `In progress`.

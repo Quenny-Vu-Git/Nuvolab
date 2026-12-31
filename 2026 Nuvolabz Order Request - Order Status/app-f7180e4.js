@@ -103,13 +103,6 @@ function isCompleted(record) {
   return String(record.status ?? "").trim().toLowerCase() === "completed";
 }
 
-function isWaitingForReceivedQty(record) {
-  return record.awaitingReceivedQty === true ||
-    (isCompleted(record) &&
-      String(record.finishedQty ?? "").trim() !== "" &&
-      String(record.receivedQty ?? "").trim() === "");
-}
-
 function isMovedForward(record) {
   return record.carriedForward === true ||
     String(record.status ?? "").trim().toLowerCase() === "move it to next month";
@@ -120,13 +113,6 @@ function isOverdue(record) {
   today.setHours(0, 0, 0, 0);
   return !isCompleted(record) && !isMovedForward(record) &&
     record.dueDate instanceof Date && record.dueDate < today;
-}
-
-function orderCategory(record) {
-  if (isWaitingForReceivedQty(record)) return "waiting";
-  if (isCompleted(record)) return "completed";
-  if (isMovedForward(record)) return "moved";
-  return isOverdue(record) ? "overdue" : "progress";
 }
 
 function monthOptions(preferredMonth) {
@@ -169,12 +155,10 @@ function renderMetrics(monthRecords) {
 }
 
 function renderOutstanding(monthRecords) {
-  outstandingOrders = monthRecords.filter((record) => !isCompleted(record) || isWaitingForReceivedQty(record)).sort((a, b) => {
-    const categoryOrder = { overdue: 0, waiting: 1, moved: 2, progress: 3 };
-    const categoryDifference = categoryOrder[orderCategory(a)] - categoryOrder[orderCategory(b)];
+  outstandingOrders = monthRecords.filter(isMovedForward).sort((a, b) => {
     const dueA = a.dueDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
     const dueB = b.dueDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
-    return categoryDifference || dueA - dueB || a.task.localeCompare(b.task);
+    return dueA - dueB || a.task.localeCompare(b.task);
   });
 
   const pageCount = Math.max(1, Math.ceil(outstandingOrders.length / PAGE_SIZE));
@@ -195,15 +179,8 @@ function renderOutstanding(monthRecords) {
     pic.textContent = record.pic || "-";
     const status = document.createElement("td");
     const badge = document.createElement("span");
-    const category = orderCategory(record);
-    badge.className = `status-badge status-${category}`;
-    badge.textContent = category === "overdue"
-      ? "Overdue"
-      : category === "waiting"
-        ? "Completed - waiting for Received Qty update"
-        : category === "moved"
-          ? movedForwardStatusText(record)
-          : String(record.status ?? "").trim() || "In progress";
+    badge.className = "status-badge status-moved";
+    badge.textContent = movedForwardStatusText(record);
     status.append(badge);
     row.append(product, pic, status);
     ordersBody.append(row);
