@@ -334,7 +334,7 @@ async function loadDashboardData() {
     for (const [monthKey, month] of refreshedMonths) recordsPerMonth.set(monthKey, month);
     lastRecordsSnapshot = currentSnapshot;
     monthOptions(selectedMonth);
-    document.querySelector("#source-summary").textContent = `${payload.sourceFiles} monthly data sources · ${payload.records.length.toLocaleString()} orders`;
+    document.querySelector("#source-summary").textContent = `${refreshedMonths.size} monthly data sources · ${payload.records.length.toLocaleString()} orders`;
     if (payload.generatedAt) {
       const updated = new Date(payload.generatedAt);
       if (!Number.isNaN(updated.getTime())) {
