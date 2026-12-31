@@ -2,8 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   mergeDecemberRecords,
-  recordsFromColumnRanges,
-  sheetTitleFromMetadata
+  recordsFromColumnRanges
 } from "./sync-google-sheet.mjs";
 
 function makeRanges(rows) {
@@ -21,23 +20,6 @@ function makeRanges(rows) {
   }));
 }
 
-test("resolves the selected tab by its stable Google Sheets ID", () => {
-  const title = sheetTitleFromMetadata({
-    sheets: [
-      { properties: { sheetId: 7, title: "Archive" } },
-      { properties: { sheetId: 1261343647, title: "December 2026" } }
-    ]
-  });
-  assert.equal(title, "December 2026");
-});
-
-test("reports when the configured Google Sheets tab no longer exists", () => {
-  assert.throws(
-    () => sheetTitleFromMetadata({ sheets: [] }),
-    /tab 1261343647 was not found/
-  );
-});
-
 test("maps selected columns, normalizes due dates, and compares quantities", () => {
   const records = recordsFromColumnRanges(makeRanges([
     ["Cleaner", "2,000", "Completed", "Aslam", "24/12", "1,800", "1800"],
@@ -52,6 +34,7 @@ test("maps selected columns, normalizes due dates, and compares quantities", () 
       orderQty: "2,000",
       finishedQty: "1,800",
       receivedQty: "1800",
+      awaitingReceivedQty: false,
       orderQtyValue: 2000,
       finishedQtyValue: 1800,
       receivedQtyValue: 1800,
@@ -71,6 +54,7 @@ test("maps selected columns, normalizes due dates, and compares quantities", () 
       orderQty: "1,500 set",
       finishedQty: "750",
       receivedQty: "500PC\n250",
+      awaitingReceivedQty: false,
       orderQtyValue: 1500,
       finishedQtyValue: 750,
       receivedQtyValue: 750,
@@ -90,6 +74,7 @@ test("maps selected columns, normalizes due dates, and compares quantities", () 
       orderQty: "20",
       finishedQty: "",
       receivedQty: "10",
+      awaitingReceivedQty: false,
       orderQtyValue: 20,
       finishedQtyValue: null,
       receivedQtyValue: 10,
@@ -104,6 +89,16 @@ test("maps selected columns, normalizes due dates, and compares quantities", () 
       monthOrder: 12
     }
   ]);
+});
+
+test("flags completed orders with a finished quantity but no received quantity", () => {
+  const records = recordsFromColumnRanges(makeRanges([
+    ["Hydra Cleansing Milk", "2,000", "Completed", "Aslam", "30/12", "1,605", ""],
+    ["Received order", "2,000", "Completed", "Aslam", "30/12", "1,605", "1,605"],
+    ["Unfinished order", "2,000", "In progress", "Aslam", "30/12", "1,605", ""]
+  ]));
+
+  assert.deepEqual(records.map((record) => record.awaitingReceivedQty), [true, false, false]);
 });
 
 test("marks moved-forward rows without creating a duplicate record", () => {

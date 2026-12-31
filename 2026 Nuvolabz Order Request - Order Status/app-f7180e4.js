@@ -98,6 +98,13 @@ function isCompleted(record) {
   return String(record.status ?? "").trim().toLowerCase() === "completed";
 }
 
+function isWaitingForReceivedQty(record) {
+  return record.awaitingReceivedQty === true ||
+    (isCompleted(record) &&
+      String(record.finishedQty ?? "").trim() !== "" &&
+      String(record.receivedQty ?? "").trim() === "");
+}
+
 function isMovedForward(record) {
   return record.carriedForward === true ||
     String(record.status ?? "").trim().toLowerCase() === "move it to next month";
@@ -111,6 +118,7 @@ function isOverdue(record) {
 }
 
 function orderCategory(record) {
+  if (isWaitingForReceivedQty(record)) return "waiting";
   if (isCompleted(record)) return "completed";
   if (isMovedForward(record)) return "moved";
   return isOverdue(record) ? "overdue" : "progress";
@@ -156,8 +164,8 @@ function renderMetrics(monthRecords) {
 }
 
 function renderOutstanding(monthRecords) {
-  outstandingOrders = monthRecords.filter((record) => !isCompleted(record)).sort((a, b) => {
-    const categoryOrder = { overdue: 0, moved: 1, progress: 2 };
+  outstandingOrders = monthRecords.filter((record) => !isCompleted(record) || isWaitingForReceivedQty(record)).sort((a, b) => {
+    const categoryOrder = { overdue: 0, waiting: 1, moved: 2, progress: 3 };
     const categoryDifference = categoryOrder[orderCategory(a)] - categoryOrder[orderCategory(b)];
     const dueA = a.dueDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
     const dueB = b.dueDate?.getTime() ?? Number.MAX_SAFE_INTEGER;
@@ -186,9 +194,11 @@ function renderOutstanding(monthRecords) {
     badge.className = `status-badge status-${category}`;
     badge.textContent = category === "overdue"
       ? "Overdue"
-      : category === "moved"
-        ? movedForwardStatusText(record)
-        : String(record.status ?? "").trim() || "In progress";
+      : category === "waiting"
+        ? "Completed - waiting for Received Qty update"
+        : category === "moved"
+          ? movedForwardStatusText(record)
+          : String(record.status ?? "").trim() || "In progress";
     status.append(badge);
     row.append(product, pic, status);
     ordersBody.append(row);

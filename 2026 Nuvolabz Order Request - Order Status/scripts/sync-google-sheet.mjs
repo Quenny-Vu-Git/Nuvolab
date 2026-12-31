@@ -1,12 +1,9 @@
-import { createSign } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const MONTH_KEY = "2026-12";
 const MONTH_LABEL = "Dec 2026";
-const SHEET_ID = "1RmfsH8GCl2JVFIAwu3_zq-fmEhJ-lVRMnKphThlo-Fo";
-const SHEET_GID = 1261343647;
 const COLUMN_RANGES = ["A:A", "C:C", "F:F", "L:L", "M:M", "N:N", "Q:Q"];
 const EXPECTED_HEADERS = [
   "task",
@@ -17,21 +14,9 @@ const EXPECTED_HEADERS = [
   "finished qty",
   "received qty ( kl team update )"
 ];
-const GOOGLE_SCOPE = "https://www.googleapis.com/auth/spreadsheets.readonly";
-const TOKEN_URL = "https://oauth2.googleapis.com/token";
 
 function normalizeHeader(value) {
   return String(value ?? "").replace(/\s+/g, " ").trim().toLowerCase();
-}
-
-export function sheetTitleFromMetadata(spreadsheet, sheetGid = SHEET_GID) {
-  const sheet = spreadsheet?.sheets?.find(
-    (item) => Number(item.properties?.sheetId) === Number(sheetGid)
-  );
-  if (!sheet?.properties?.title) {
-    throw new Error(`Google Sheets tab ${sheetGid} was not found in the configured spreadsheet.`);
-  }
-  return sheet.properties.title;
 }
 
 function formatDueDate(value, monthKey = MONTH_KEY) {
@@ -130,6 +115,8 @@ export function recordsFromColumnRanges(valueRanges) {
     const receivedQty = valueAt(6);
     if (!task && !status) continue;
     const carriedForward = isMovedForwardStatus(status);
+    const awaitingReceivedQty = status.toLowerCase() === "completed" &&
+      finishedQty !== "" && receivedQty === "";
 
     records.push({
       id: `google-sheet-${sheetRow}`,
@@ -137,6 +124,7 @@ export function recordsFromColumnRanges(valueRanges) {
       orderQty,
       finishedQty,
       receivedQty,
+      awaitingReceivedQty,
       ...compareQuantities(orderQty, finishedQty, receivedQty),
       status: status || "Unspecified",
       carriedForward,
@@ -168,107 +156,54 @@ export function mergeDecemberRecords(payload, liveRecords) {
   };
 }
 
-function createSignedAssertion(serviceAccount) {
-  const issuedAt = Math.floor(Date.now() / 1000);
-  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const header = encode({ alg: "RS256", typ: "JWT" });
-  const claims = encode({
-    iss: serviceAccount.client_email,
-    scope: GOOGLE_SCOPE,
-    aud: TOKEN_URL,
-    iat: issuedAt,
-    exp: issuedAt + 3600
-  });
-  const unsignedToken = `${header}.${claims}`;
-  const signer = createSign("RSA-SHA256");
-  signer.update(unsignedToken);
-  signer.end();
-  return `${unsignedToken}.${signer.sign(serviceAccount.private_key).toString("base64url")}`;
-}
+async function fetchSheetColumns(apiUrl) {
+  let endpoint;
+  try {
+    endpoint = new URL(apiUrl);
+  } catch {
+    throw new Error("ORDER_STATUS_API_URL must be a valid Apps Script web app URL.");
+  }
+  if (
+    endpoint.protocol !== "https:" ||
+    endpoint.hostname !== "script.google.com" ||
+    !endpoint.pathname.startsWith("/macros/s/") ||
+    !endpoint.pathname.endsWith("/exec")
+  ) {
+    throw new Error("ORDER_STATUS_API_URL must point to a deployed script.google.com /exec endpoint.");
+  }
+  endpoint.searchParams.set("refresh", String(Date.now()));
 
-async function requestAccessToken(serviceAccount) {
-  const response = await fetch(TOKEN_URL, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-      assertion: createSignedAssertion(serviceAccount)
-    })
-  });
+  const response = await fetch(endpoint, { headers: { accept: "application/json" } });
   if (!response.ok) {
-    throw new Error(`Google authorization failed (${response.status}); check the service-account key and Sheets API setup.`);
+    throw new Error(`Apps Script order data request failed (${response.status}).`);
   }
 
-  const token = await response.json();
-  if (!token.access_token) throw new Error("Google authorization response did not contain an access token.");
-  return token.access_token;
-}
-
-async function fetchSheetTitle(sheetId, accessToken) {
-  const endpoint = new URL(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}`
-  );
-  endpoint.search = new URLSearchParams({
-    fields: "sheets(properties(sheetId,title))"
-  }).toString();
-
-  const response = await fetch(endpoint, {
-    headers: { authorization: `Bearer ${accessToken}` }
-  });
-  if (!response.ok) {
-    throw new Error(`Google spreadsheet metadata read failed (${response.status}); verify Sheets API access.`);
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("Apps Script order data endpoint did not return valid JSON.");
   }
-
-  return sheetTitleFromMetadata(await response.json());
-}
-
-async function fetchSheetColumns(sheetId, sheetName, accessToken) {
-  const quotedSheetName = `'${sheetName.replace(/'/g, "''")}'`;
-  const endpoint = new URL(
-    `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(sheetId)}/values:batchGet`
-  );
-  const params = new URLSearchParams({ valueRenderOption: "FORMATTED_VALUE" });
-  for (const range of COLUMN_RANGES) params.append("ranges", `${quotedSheetName}!${range}`);
-  endpoint.search = params.toString();
-
-  const response = await fetch(endpoint, {
-    headers: { authorization: `Bearer ${accessToken}` }
-  });
-  if (!response.ok) {
-    throw new Error(`Google Sheets read failed (${response.status}); verify the sheet ID and service-account Viewer access.`);
+  if (!Array.isArray(payload.valueRanges)) {
+    throw new Error("Apps Script order data response has an invalid format.");
   }
-
-  const result = await response.json();
-  return result.valueRanges;
+  return payload.valueRanges;
 }
 
 async function main() {
-  const rawServiceAccount = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
-  if (!rawServiceAccount) {
-    throw new Error("Set GOOGLE_SERVICE_ACCOUNT_JSON in GitHub Actions secrets before running the sync.");
+  const apiUrl = process.env.ORDER_STATUS_API_URL;
+  if (!apiUrl) {
+    throw new Error("Set the ORDER_STATUS_API_URL GitHub Actions variable to the deployed Apps Script /exec URL.");
   }
-
-  let serviceAccount;
-  try {
-    serviceAccount = JSON.parse(rawServiceAccount);
-  } catch {
-    throw new Error("GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON.");
-  }
-  if (!serviceAccount.client_email || !serviceAccount.private_key) {
-    throw new Error("The service-account JSON must include client_email and private_key.");
-  }
-
-  const accessToken = await requestAccessToken(serviceAccount);
-  const sheetName = await fetchSheetTitle(SHEET_ID, accessToken);
   const liveRecords = recordsFromColumnRanges(
-    await fetchSheetColumns(SHEET_ID, sheetName, accessToken)
+    await fetchSheetColumns(apiUrl)
   );
   const dataPath = fileURLToPath(new URL("../data/orders.json", import.meta.url));
   const payload = mergeDecemberRecords(JSON.parse(await readFile(dataPath, "utf8")), liveRecords);
   payload.generatedAt = new Date().toISOString();
   const output = `${JSON.stringify(payload, null, 4).replace(/":/g, '":  ')}\n`;
   await writeFile(dataPath, output, "utf8");
-  console.log(`Refreshed ${liveRecords.length} December records from the authorized Google Sheet.`);
+  console.log(`Refreshed ${liveRecords.length} December records from the Apps Script endpoint.`);
 }
 
 const currentFile = process.argv[1] ? path.resolve(process.argv[1]) : "";

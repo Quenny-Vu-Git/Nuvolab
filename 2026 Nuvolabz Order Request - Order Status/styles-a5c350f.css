@@ -77,6 +77,7 @@ td.product-cell { overflow-wrap: anywhere; }
 .status-badge { font-size: 9px; white-space: normal; line-height: 1.25; }
 .status-overdue { color: var(--red); }
 .status-progress { color: #ba7900; }
+.status-waiting { color: #8251b6; }
 .status-moved { color: var(--blue); }
 .table-empty { margin: 0; padding: 17px 0 7px; color: var(--muted); font-size: 10px; text-align: center; }
 .quantity-table { min-width: 530px; }
